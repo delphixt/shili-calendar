@@ -6,6 +6,7 @@ package com.shili.calendar.ui.navigation
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.material.icons.Icons
 import androidx.compose.material3.Card
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -22,13 +23,13 @@ fun ToolsHubScreen(navController: NavController) {
     Column(Modifier.fillMaxSize().padding(16.dp)) {
         Text("日期工具", style = MaterialTheme.typography.headlineMedium)
         Spacer(Modifier.height(16.dp))
-        ToolCard("日期推算", "起始日 + 偏移 → 阳历/阴历/星期/等效日数", androidx.compose.material.icons.Icons.Filled.DateRange) {
+        ToolCard("日期推算", "起始日 + 偏移 → 阳历/阴历/星期/等效日数", Icons.Filled.DateRange) {
             navController.navigate("compute")
         }
-        ToolCard("天数 / 间隔计算", "两日期相差：年月日 / 月日 / 日", androidx.compose.material.icons.Icons.Filled.Timer) {
+        ToolCard("天数 / 间隔计算", "两日期相差：年月日 / 月日 / 日", Icons.Filled.Timer) {
             navController.navigate("interval")
         }
-        ToolCard("农历阳历 · 生肖年龄互查", "双向转换与周岁/虚岁", androidx.compose.material.icons.Icons.Filled.Translate) {
+        ToolCard("农历阳历 · 生肖年龄互查", "双向转换与周岁/虚岁", Icons.Filled.Translate) {
             navController.navigate("converter")
         }
     }
