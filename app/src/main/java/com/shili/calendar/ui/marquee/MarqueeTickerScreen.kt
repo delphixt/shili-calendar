@@ -45,7 +45,6 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.font.toFontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
@@ -56,6 +55,9 @@ import com.shili.calendar.data.settings.SettingsDataStore
 import com.shili.calendar.util.SystemFonts
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
+
+/** 将系统字体路径安全地转换为 Compose FontFamily（Typeface → FontFamily 构造器，失败回退默认字体） */
+private fun fontFamilyOf(path: String): FontFamily = FontFamily(SystemFonts.typefaceOf(path))
 
 private val TEXT_COLORS = listOf(
     "#FFFFFF" to "珍珠白", "#FFD54F" to "暖阳黄", "#4FC3F7" to "晴空蓝",
@@ -113,7 +115,7 @@ fun MarqueeTickerScreen(settingsFlow: Flow<AppSettings>, store: SettingsDataStor
     val textColor = parseColor(settings.marqueeColor, Color(0xFF4FC3F7))
     val bgColor = parseColor(settings.marqueeBgColor, Color(0xFF0B1020))
     val fontFamily = remember(settings.marqueeFontPath) {
-        SystemFonts.typefaceOf(settings.marqueeFontPath).toFontFamily()
+        fontFamilyOf(settings.marqueeFontPath)
     }
 
     // ---- 无缝滚动：进度 0→1 对应移动一个"文本+间隔"周期 ----
@@ -267,7 +269,7 @@ private fun MarqueeSettingsPanel(
             ExposedDropdownMenu(expanded = fontExpanded, onDismissRequest = { fontExpanded = false }) {
                 fonts.forEach { f ->
                     DropdownMenuItem(
-                        text = { Text(f.displayName, fontFamily = SystemFonts.typefaceOf(f.path).toFontFamily()) },
+                        text = { Text(f.displayName, fontFamily = fontFamilyOf(f.path)) },
                         onClick = { scope.launch { store.setMarqueeFontPath(f.path) }; fontExpanded = false }
                     )
                 }
