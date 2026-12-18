@@ -35,13 +35,15 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
-    // Kotlin 2.2 起旧 kotlinOptions.jvmTarget 已被提升为错误，改用 compilerOptions DSL
-    compilerOptions {
-        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
-    }
-
     buildFeatures {
         compose = true                         // 开启 Jetpack Compose
+    }
+}
+
+// Kotlin 2.2 起 kotlinOptions.jvmTarget 被提升为错误，改用顶层 kotlin 扩展的 compilerOptions DSL
+kotlin {
+    compilerOptions {
+        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
     }
 }
 
