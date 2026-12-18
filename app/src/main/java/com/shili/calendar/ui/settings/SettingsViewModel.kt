@@ -23,4 +23,6 @@ class SettingsViewModel(private val store: SettingsDataStore) : ViewModel() {
 
     fun setTheme(v: String) = viewModelScope.launch { store.setThemeMode(v) }
     fun setShowLunar(v: Boolean) = viewModelScope.launch { store.setShowLunar(v) }
+    fun setDefaultSort(v: String) = viewModelScope.launch { store.setDefaultSort(v) }
+    fun setShowExpired(v: Boolean) = viewModelScope.launch { store.setShowExpired(v) }
 }

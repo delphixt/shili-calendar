@@ -13,17 +13,20 @@
  */
 package com.shili.calendar.ui.converter
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.shili.calendar.core.CalendarGateway
 import com.shili.calendar.core.DateDetail
 import com.shili.calendar.core.ZodiacResult
 import com.shili.calendar.util.DatePickerField
+import com.shili.calendar.util.rememberCopyText
 import java.time.LocalDate
 
 private val ZODIACS = listOf("鼠", "牛", "虎", "兔", "龙", "蛇", "马", "羊", "猴", "鸡", "狗", "猪")
@@ -50,6 +53,7 @@ fun ConverterScreen(gateway: CalendarGateway) {
 /** 公历 ↔ 农历互查面板（结果含增强字段） */
 @Composable
 private fun SolarLunarPane(gateway: CalendarGateway) {
+    val copy = rememberCopyText()
     // ---- 公历 → 农历 ----
     var solarDate by remember { mutableStateOf(gateway.today()) }
     var solarDetail by remember { mutableStateOf<DateDetail?>(null) }
@@ -59,7 +63,7 @@ private fun SolarLunarPane(gateway: CalendarGateway) {
     Button(onClick = { solarDetail = gateway.detailOf(solarDate) }, modifier = Modifier.padding(top = 8.dp)) {
         Text("查农历")
     }
-    solarDetail?.let { DetailCard("农历结果", it) }
+    solarDetail?.let { DetailCard("农历结果", it, copy) }
 
     Spacer(Modifier.height(24.dp))
 
@@ -71,6 +75,11 @@ private fun SolarLunarPane(gateway: CalendarGateway) {
     var leap by remember { mutableStateOf(false) }
     var lunarDetail by remember { mutableStateOf<DateDetail?>(null) }
     var lunarError by remember { mutableStateOf("") }
+    // 需求11：闰月不存在时只提示，不抛异常
+    val invalidLeap = leap && !gateway.hasLeapMonth(
+        ly.toIntOrNull() ?: gateway.today().year,
+        (lm.toIntOrNull() ?: 1).let { kotlin.math.abs(it) }
+    )
 
     Row(Modifier.padding(top = 8.dp)) {
         OutlinedTextField(value = ly, onValueChange = { ly = it },
@@ -86,6 +95,12 @@ private fun SolarLunarPane(gateway: CalendarGateway) {
         Text("闰月", modifier = Modifier.weight(1f))
         Switch(checked = leap, onCheckedChange = { leap = it })
     }
+    if (invalidLeap) {
+        Text("提示：该农历年没有闰${kotlin.math.abs(lm.toIntOrNull() ?: 1)}月，已按普通月处理。",
+            color = MaterialTheme.colorScheme.error,
+            style = MaterialTheme.typography.bodySmall,
+            modifier = Modifier.padding(top = 4.dp))
+    }
     Button(onClick = {
         val y = ly.toIntOrNull()
         val m = lm.toIntOrNull()
@@ -94,11 +109,12 @@ private fun SolarLunarPane(gateway: CalendarGateway) {
             lunarError = "请输入 $YEAR_FROM-$YEAR_TO 年内的合法农历日期"; lunarDetail = null
         } else {
             lunarError = ""
-            val month = if (leap) -m else m
+            // 闰月无效时自动退化为普通月，避免异常
+            val month = if (leap && !invalidLeap) -m else m
             lunarDetail = runCatching {
                 gateway.detailOf(gateway.lunarToSolar(y, month, d))
             }.getOrElse {
-                lunarError = "日期不存在：${it.message ?: "请检查闰月"}"; null
+                lunarError = "日期不存在：${it.message ?: "请检查日期"}"; null
             }
         }
     }, modifier = Modifier.padding(top = 8.dp)) { Text("查公历") }
@@ -107,13 +123,14 @@ private fun SolarLunarPane(gateway: CalendarGateway) {
         Text(lunarError, color = MaterialTheme.colorScheme.error,
             style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 4.dp))
     }
-    lunarDetail?.let { DetailCard("公历结果", it) }
+    lunarDetail?.let { DetailCard("公历结果", it, copy) }
 }
 
 /** 生肖年龄互查面板：出生日期可切换公历/农历；生肖下拉选择；年份区间 1900-2050 */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ZodiacPane(gateway: CalendarGateway) {
+    val copy = rememberCopyText()
     var useLunarBirth by remember { mutableStateOf(false) }
     var birthSolar by remember { mutableStateOf(LocalDate.of(1990, 1, 1)) }
     var ly by remember { mutableStateOf("1990") }
@@ -122,6 +139,9 @@ private fun ZodiacPane(gateway: CalendarGateway) {
     var leap by remember { mutableStateOf(false) }
     var result by remember { mutableStateOf<ZodiacResult?>(null) }
     var error by remember { mutableStateOf("") }
+    val invalidLeapBirth = useLunarBirth && leap &&
+        !gateway.hasLeapMonth(ly.toIntOrNull() ?: gateway.today().year,
+            (lm.toIntOrNull() ?: 1).let { kotlin.math.abs(it) })
 
     Text("出生日期查询", style = MaterialTheme.typography.titleMedium)
     Row(Modifier.padding(top = 8.dp)) {
@@ -148,6 +168,12 @@ private fun ZodiacPane(gateway: CalendarGateway) {
             Text("闰月", modifier = Modifier.weight(1f))
             Switch(checked = leap, onCheckedChange = { leap = it })
         }
+        if (invalidLeapBirth) {
+            Text("提示：该农历年没有闰${kotlin.math.abs(lm.toIntOrNull() ?: 1)}月，已按普通月处理。",
+                color = MaterialTheme.colorScheme.error,
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.padding(top = 4.dp))
+        }
     }
 
     Button(onClick = {
@@ -155,7 +181,7 @@ private fun ZodiacPane(gateway: CalendarGateway) {
             val y = ly.toIntOrNull(); val m = lm.toIntOrNull(); val d = ld.toIntOrNull()
             if (y == null || m == null || d == null || y !in YEAR_FROM..YEAR_TO) null
             else runCatching {
-                gateway.lunarToSolar(y, if (leap) -m else m, d)
+                gateway.lunarToSolar(y, if (leap && !invalidLeapBirth) -m else m, d)
             }.getOrNull()
         }
         if (birth == null) { error = "请输入 $YEAR_FROM-$YEAR_TO 年内的合法出生日期"; result = null }
@@ -176,6 +202,9 @@ private fun ZodiacPane(gateway: CalendarGateway) {
                 Text("分界标准：农历正月初一 · 范围 $YEAR_FROM-$YEAR_TO",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
+                TextButton(onClick = {
+                    copy("生肖年龄结果", "生肖：${r.zodiac}\n干支年：${r.ganzhiYear}\n周岁：${r.exactAge}\n虚岁：${r.nominalAge}")
+                }) { Text("复制结果") }
             }
         }
     }
@@ -208,25 +237,34 @@ private fun ZodiacPane(gateway: CalendarGateway) {
         years = gateway.yearsOfZodiac(selectedZodiac, YEAR_FROM, YEAR_TO).joinToString("、")
     }, modifier = Modifier.padding(top = 8.dp)) { Text("查年份") }
     Text(years, style = MaterialTheme.typography.bodyMedium,
-        modifier = Modifier.padding(top = 8.dp))
+        modifier = Modifier.padding(top = 8.dp).clickable(enabled = years.isNotBlank()) {
+            copy("生肖年份结果", years)
+        })
 }
 
 /** 统一的结果详情卡片：展示互查增强字段（需求7） */
 @Composable
-private fun DetailCard(title: String, detail: DateDetail) {
+private fun DetailCard(
+    title: String,
+    detail: DateDetail,
+    copy: (String, String) -> Unit
+) {
     Card(Modifier.fillMaxWidth().padding(top = 16.dp)) {
         Column(Modifier.padding(16.dp)) {
-            Text(title, style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.primary)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(title, style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.primary, modifier = Modifier.weight(1f))
+                TextButton(onClick = { copy(title, detailText(detail)) }) { Text("复制全部") }
+            }
             Spacer(Modifier.height(8.dp))
-            DetailRow("公历日期", detail.solarDate.toString())
-            DetailRow("农历日期", detail.lunarText)
-            DetailRow("星期", "周${detail.weekName}")
-            DetailRow("农历月天数", "${detail.lunarMonthDays} 天（${detail.lunarMonthName}）")
-            DetailRow("是否闰月", if (detail.isLeapMonth) "是 · ${detail.lunarMonthName}" else "否")
-            DetailRow("干支纪年", detail.ganzhiYear)
-            DetailRow("生肖", detail.zodiac)
-            DetailRow("当日节气", detail.todayTerm)
+            DetailRow("公历日期", detail.solarDate.toString(), copy)
+            DetailRow("农历日期", detail.lunarText, copy)
+            DetailRow("星期", "周${detail.weekName}", copy)
+            DetailRow("农历月天数", "${detail.lunarMonthDays} 天（${detail.lunarMonthName}）", copy)
+            DetailRow("是否闰月", if (detail.isLeapMonth) "是 · ${detail.lunarMonthName}" else "否", copy)
+            DetailRow("干支纪年", detail.ganzhiYear, copy)
+            DetailRow("生肖", detail.zodiac, copy)
+            DetailRow("当日节气", detail.todayTerm, copy)
             Spacer(Modifier.height(6.dp))
             Text("本月节气及交接时刻", style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -234,19 +272,34 @@ private fun DetailCard(title: String, detail: DateDetail) {
                 Text("本月无节气交接", style = MaterialTheme.typography.bodySmall)
             } else {
                 detail.monthTerms.forEach { t ->
-                    DetailRow(
-                        t.name,
-                        "${t.solarDate} ${t.exactTime.hour.toString().padStart(2, '0')}:${t.exactTime.minute.toString().padStart(2, '0')}"
-                    )
+                    val value = "${t.solarDate} ${t.exactTime.hour.toString().padStart(2, '0')}:${t.exactTime.minute.toString().padStart(2, '0')}"
+                    DetailRow(t.name, value, copy)
                 }
             }
+            Text("点击任意结果行即可复制", style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 8.dp))
         }
     }
 }
 
+private fun detailText(d: DateDetail): String = buildString {
+    appendLine("公历日期：${d.solarDate}")
+    appendLine("农历日期：${d.lunarText}")
+    appendLine("星期：周${d.weekName}")
+    appendLine("农历月天数：${d.lunarMonthDays} 天（${d.lunarMonthName}）")
+    appendLine("是否闰月：${if (d.isLeapMonth) "是" else "否"}")
+    appendLine("干支纪年：${d.ganzhiYear}")
+    appendLine("生肖：${d.zodiac}")
+    appendLine("当日节气：${d.todayTerm}")
+    d.monthTerms.forEach {
+        appendLine("${it.name}：${it.solarDate} ${it.exactTime}")
+    }
+}
+
 @Composable
-private fun DetailRow(label: String, value: String) {
-    Row(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
+private fun DetailRow(label: String, value: String, copy: (String, String) -> Unit) {
+    Row(Modifier.fillMaxWidth().clickable { copy(label, value) }.padding(vertical = 3.dp)) {
         Text(label, style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
         Text(value, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1.5f))

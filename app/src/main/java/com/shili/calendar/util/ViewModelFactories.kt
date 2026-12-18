@@ -11,17 +11,20 @@ import androidx.lifecycle.ViewModelProvider
 import com.shili.calendar.core.CalendarGateway
 import com.shili.calendar.data.repository.EventRepository
 import com.shili.calendar.data.settings.SettingsDataStore
+import kotlinx.coroutines.flow.Flow
+import com.shili.calendar.data.settings.AppSettings
 import com.shili.calendar.ui.countdown.CountdownViewModel
 import com.shili.calendar.ui.settings.SettingsViewModel
 
 /** 倒计时页工厂 */
 class CountdownVmFactory(
     private val repo: EventRepository,
-    private val gateway: CalendarGateway
+    private val gateway: CalendarGateway,
+    private val settingsFlow: Flow<AppSettings>
 ) : ViewModelProvider.Factory {
     @Suppress("UNCHECKED_CAST")
     override fun <T : ViewModel> create(modelClass: Class<T>): T =
-        CountdownViewModel(repo, gateway) as T
+        CountdownViewModel(repo, gateway, settingsFlow) as T
 }
 
 /** 设置页工厂 */

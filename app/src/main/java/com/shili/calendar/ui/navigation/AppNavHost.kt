@@ -33,6 +33,7 @@ import com.shili.calendar.ui.interval.IntervalScreen
 import com.shili.calendar.ui.marquee.MarqueeTickerScreen
 import com.shili.calendar.ui.settings.SettingsScreen
 import com.shili.calendar.ui.solarterm.SolarTermScreen
+import com.shili.calendar.util.CountdownVmFactory
 import com.shili.calendar.util.SettingsVmFactory
 
 private data class NavItem(val route: String, val label: String, val icon: androidx.compose.ui.graphics.vector.ImageVector)
@@ -80,7 +81,11 @@ fun AppNavHost(app: ShiLiApp) {
             modifier = Modifier.padding(padding)
         ) {
             composable("countdown") {
-                CountdownRoute(gateway = container.calendarGateway, repo = container.eventRepository)
+                CountdownRoute(
+                    gateway = container.calendarGateway,
+                    repo = container.eventRepository,
+                    settingsFlow = container.settingsDataStore.settings
+                )
             }
             composable("solarterm") { SolarTermScreen(gateway = container.calendarGateway) }
             composable("tools") { ToolsHubScreen(navController) }

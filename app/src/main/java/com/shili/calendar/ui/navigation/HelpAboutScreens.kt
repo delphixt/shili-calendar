@@ -72,7 +72,7 @@ fun AboutScreen(onBack: () -> Unit) {
     }) { pad ->
         Column(Modifier.padding(pad).padding(16.dp).verticalScroll(rememberScrollState())) {
             Text("时历 · ShiLi Calendar", style = MaterialTheme.typography.headlineMedium)
-            Text("版本 1.1.0（V2 功能迭代）", style = MaterialTheme.typography.bodyMedium,
+            Text("版本 1.2.0（排序、复制、字幕 BUG 修复与模板校验）", style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
             Spacer(Modifier.height(16.dp))
             Text("寓意「历历在目、历法在掌」，集倒计时、节气查询、农历阳历互查、日期推算、流光字幕于一体。",

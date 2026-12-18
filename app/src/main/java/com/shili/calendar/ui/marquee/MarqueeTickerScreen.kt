@@ -1,18 +1,16 @@
 /*
- * MarqueeTickerScreen.kt —— 流光字幕（LED 全屏滚动字幕 / Marquee Ticker）
- * 作用：像 LED 走字屏一样无缝滚动，设置面板内嵌在本页面（需求8）。
+ * MarqueeTickerScreen.kt —— 流光字幕（LED 全屏滚动字幕 / Marquee Ticker）V1.2
+ * 作用：像 LED 走字屏一样无缝滚动，设置面板内嵌在本页面。
  *
- * 命名说明：影视新闻业叫 Ticker，LED 行业叫 Running Text Display，UI 动效叫 Marquee。
- * 本项目产品名"流光字幕"，类名 MarqueeTickerScreen。
- *
- * 教学注释（需求8）：
- *   - 设置项（速度/字体/字号/文字色/背景色/特效/全屏/间隔）全部放在本页底部面板，
- *     改完即时写回 DataStore，重启保留。
- *   - 真全屏：关闭 DecorFitsSystemWindows + 隐藏 systemBars + 刘海策略 SHORT_EDGES，
- *     内容覆盖状态栏、导航栏与刘海；离开页面时恢复。
- *   - 无缝滚动：rememberInfiniteTransition 驱动 0→1 进度，位移一个"文本+间隔"周期，
- *     配合两份相同文本实现首尾相接。
- *   - 特效：NORMAL / NEON(发光) / BLINK(闪烁) / MIRROR(倒影) / FADE(渐隐) / SHADOW(阴影)。
+ * V1.2 修复（需求12/13/14/15）：
+ *   - 增加"字幕文字"输入框并持久化到 DataStore。
+ *   - 移除两个 HEX 颜色输入框，只保留舒适色板。
+ *   - 文字截断：Row 使用 wrapContentWidth(unbounded=true)，Text 使用 overflow=Visible，不再被父布局裁剪。
+ *   - 速度/间隔：统一用 px 计算周期，duration = 周期px / 速度(px/s) × 1000，真正生效。
+ *   - 字体：FontFamily(Typeface) 构造，选择后立刻重组。
+ *   - 立体阴影：Shadow 增加 offset 与深色，浅色/深色背景下都可见。
+ *   - 新增 GLITCH / MATRIX / HOLOGRAM / LASER 四种高科技特效。
+ *   - 点击字幕区域隐藏/显示除字幕与背景外的所有控件。
  */
 package com.shili.calendar.ui.marquee
 
@@ -36,15 +34,19 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
@@ -55,8 +57,10 @@ import com.shili.calendar.data.settings.SettingsDataStore
 import com.shili.calendar.util.SystemFonts
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
+import kotlin.math.cos
+import kotlin.math.sin
 
-/** 将系统字体路径安全地转换为 Compose FontFamily（Typeface → FontFamily 构造器，失败回退默认字体） */
+/** 系统字体路径 → Compose FontFamily（失败回退默认字体） */
 private fun fontFamilyOf(path: String): FontFamily = FontFamily(SystemFonts.typefaceOf(path))
 
 private val TEXT_COLORS = listOf(
@@ -69,17 +73,19 @@ private val BG_COLORS = listOf(
 )
 private val EFFECTS = listOf(
     "NORMAL" to "标准滚动", "NEON" to "霓虹发光", "BLINK" to "呼吸闪烁",
-    "MIRROR" to "镜面倒影", "FADE" to "两端渐隐", "SHADOW" to "立体阴影"
+    "MIRROR" to "镜面倒影", "FADE" to "两端渐隐", "SHADOW" to "立体阴影",
+    "GLITCH" to "故障色差（Glitch）", "MATRIX" to "数字雨（Matrix）",
+    "HOLOGRAM" to "全息投影（Hologram）", "LASER" to "激光扫掠（Laser）"
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MarqueeTickerScreen(settingsFlow: Flow<AppSettings>, store: SettingsDataStore) {
     val settings by settingsFlow.collectAsState(initial = AppSettings())
-    var text by remember { mutableStateOf("距 2027 高考还有 171 天 · 时历提醒你珍惜每一天") }
     var showSettings by remember { mutableStateOf(false) }
+    var chromeVisible by remember { mutableStateOf(true) }
 
-    // ---- 真全屏控制（需求8）----
+    // ---- 真全屏控制：覆盖刘海、状态栏、导航栏 ----
     val view = LocalView.current
     val activity = view.context as? Activity
     DisposableEffect(settings.marqueeFullscreen, activity) {
@@ -114,15 +120,18 @@ fun MarqueeTickerScreen(settingsFlow: Flow<AppSettings>, store: SettingsDataStor
 
     val textColor = parseColor(settings.marqueeColor, Color(0xFF4FC3F7))
     val bgColor = parseColor(settings.marqueeBgColor, Color(0xFF0B1020))
-    val fontFamily = remember(settings.marqueeFontPath) {
-        fontFamilyOf(settings.marqueeFontPath)
-    }
+    val fontFamily = remember(settings.marqueeFontPath) { fontFamilyOf(settings.marqueeFontPath) }
 
-    // ---- 无缝滚动：进度 0→1 对应移动一个"文本+间隔"周期 ----
+    // ---- 无缝滚动几何：间隔用 px，速度用 px/s ----
+    val density = LocalDensity.current
+    val gapDp = (settings.marqueeGap * 12).dp
+    val gapPx = with(density) { gapDp.toPx() }
+    var segmentWidth by remember { mutableIntStateOf(0) }
+    val cyclePx = (segmentWidth.toFloat() + gapPx).coerceAtLeast(1f)
+    val duration = (cyclePx / settings.marqueeSpeed.coerceAtLeast(1) * 1000f)
+        .toInt().coerceAtLeast(300)
+
     val infinite = rememberInfiniteTransition(label = "marquee")
-    val gapPx = settings.marqueeFontSize * settings.marqueeGap * 0.6f
-    val duration = ((600f + gapPx) / settings.marqueeSpeed.coerceAtLeast(1) * 1000)
-        .toInt().coerceAtLeast(1000)
     val progress by infinite.animateFloat(
         initialValue = 0f, targetValue = 1f,
         animationSpec = infiniteRepeatable(
@@ -132,49 +141,51 @@ fun MarqueeTickerScreen(settingsFlow: Flow<AppSettings>, store: SettingsDataStor
         label = "progress"
     )
 
-    Box(Modifier.fillMaxSize().background(bgColor)) {
+    Box(
+        Modifier.fillMaxSize().background(bgColor)
+            .clickable { chromeVisible = !chromeVisible }
+    ) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.CenterStart) {
-            var segmentWidth by remember { mutableIntStateOf(0) }
-            val cyclePx = (segmentWidth + gapPx).coerceAtLeast(1f)
-
             Row(
-                modifier = Modifier.graphicsLayer { translationX = -progress * cyclePx },
+                modifier = Modifier
+                    .wrapContentWidth(unbounded = true, align = Alignment.CenterStart)
+                    .graphicsLayer { translationX = -progress * cyclePx },
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                TickerText(text, settings.marqueeFontSize, textColor, fontFamily, settings.marqueeEffect,
-                    Modifier.onSizeChanged { segmentWidth = it.width })
-                Spacer(Modifier.width(gapPx.dp))
-                TickerText(text, settings.marqueeFontSize, textColor, fontFamily, settings.marqueeEffect, Modifier)
-                Spacer(Modifier.width(gapPx.dp))
-                TickerText(text, settings.marqueeFontSize, textColor, fontFamily, settings.marqueeEffect, Modifier)
+                TickerText(settings.marqueeText, settings.marqueeFontSize, textColor, fontFamily,
+                    settings.marqueeEffect, progress, Modifier.onSizeChanged { segmentWidth = it.width })
+                Spacer(Modifier.width(gapDp))
+                TickerText(settings.marqueeText, settings.marqueeFontSize, textColor, fontFamily,
+                    settings.marqueeEffect, progress, Modifier)
+                Spacer(Modifier.width(gapDp))
+                TickerText(settings.marqueeText, settings.marqueeFontSize, textColor, fontFamily,
+                    settings.marqueeEffect, progress, Modifier)
+                Spacer(Modifier.width(gapDp))
             }
 
-            // FADE 特效：两端叠加背景色渐变遮罩，形成渐隐效果
             if (settings.marqueeEffect == "FADE") {
                 Box(Modifier.matchParentSize().drawWithContent {
                     drawContent()
                     drawRect(
                         brush = Brush.horizontalGradient(
                             listOf(bgColor, Color.Transparent, Color.Transparent, bgColor)
-                        ),
-                        size = size
+                        ), size = size
                     )
                 })
             }
         }
 
-        IconButton(
-            onClick = { showSettings = true },
-            modifier = Modifier.align(Alignment.TopEnd).padding(12.dp)
-                .background(Color.Black.copy(alpha = 0.35f), RoundedCornerShape(50))
-        ) {
-            Icon(Icons.Filled.Settings, "字幕设置", tint = Color.White)
-        }
-
-        if (settings.marqueeFullscreen) {
+        if (chromeVisible) {
+            IconButton(
+                onClick = { showSettings = true },
+                modifier = Modifier.align(Alignment.TopEnd).padding(12.dp)
+                    .background(Color.Black.copy(alpha = 0.35f), RoundedCornerShape(50))
+            ) {
+                Icon(Icons.Filled.Settings, "字幕设置", tint = Color.White)
+            }
             Text(
-                "全屏模式 · 滑动屏幕边缘显示系统栏，点右上角齿轮设置",
-                color = Color.White.copy(alpha = 0.5f), fontSize = 11.sp,
+                "点击字幕区域可隐藏界面 · 再点击显示",
+                color = Color.White.copy(alpha = 0.45f), fontSize = 11.sp,
                 modifier = Modifier.align(Alignment.BottomCenter).padding(8.dp)
             )
         }
@@ -195,36 +206,95 @@ private fun TickerText(
     color: Color,
     fontFamily: FontFamily,
     effect: String,
+    progress: Float,
     modifier: Modifier = Modifier
 ) {
+    val glow = when (effect) {
+        "NEON", "MATRIX" -> color.copy(alpha = 0.9f)
+        else -> Color.Transparent
+    }
     val baseStyle = TextStyle(
         fontFamily = fontFamily,
         fontSize = fontSize.sp,
         fontWeight = FontWeight.Bold,
-        color = color,
+        color = if (effect == "MATRIX") Color(0xFF39FF14) else color,
         shadow = when (effect) {
-            "NEON" -> Shadow(blurRadius = 18f, color = color)
-            "SHADOW" -> Shadow(blurRadius = 4f, color = Color.Black)
+            "NEON" -> Shadow(blurRadius = 20f, color = glow)
+            "MATRIX" -> Shadow(blurRadius = 14f, color = Color(0xFF39FF14))
+            // 立体阴影：加 offset 与黑色，深浅背景都可见
+            "SHADOW" -> Shadow(blurRadius = 8f, offset = Offset(8f, 8f), color = Color.Black.copy(alpha = 0.85f))
             else -> Shadow(blurRadius = 0f)
         }
     )
+
     when (effect) {
         "BLINK" -> {
             val blink = rememberInfiniteTransition(label = "blink")
-            val a by blink.animateFloat(0.35f, 1f,
-                infiniteRepeatable(tween(900), RepeatMode.Reverse), label = "a")
-            Text(text, style = baseStyle, maxLines = 1, softWrap = false, modifier = modifier.alpha(a))
+            val a by blink.animateFloat(0.3f, 1f,
+                infiniteRepeatable(tween(700), RepeatMode.Reverse), label = "a")
+            Text(text, style = baseStyle, maxLines = 1, softWrap = false,
+                overflow = TextOverflow.Visible, modifier = modifier.alpha(a))
         }
         "MIRROR" -> Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(text, style = baseStyle, maxLines = 1, softWrap = false)
-            Text(text, style = baseStyle.copy(color = color.copy(alpha = 0.28f)),
-                maxLines = 1, softWrap = false, modifier = Modifier.scale(1f, -1f))
+            Text(text, style = baseStyle, maxLines = 1, softWrap = false, overflow = TextOverflow.Visible)
+            Text(text, style = baseStyle.copy(color = color.copy(alpha = 0.25f)),
+                maxLines = 1, softWrap = false, overflow = TextOverflow.Visible,
+                modifier = Modifier.scale(1f, -1f))
         }
-        else -> Text(text, style = baseStyle, maxLines = 1, softWrap = false, modifier = modifier)
+        "GLITCH" -> Box(modifier) {
+            Text(text, style = baseStyle.copy(color = Color.Red.copy(alpha = 0.7f)),
+                maxLines = 1, softWrap = false, overflow = TextOverflow.Visible,
+                modifier = Modifier.offset(x = (-3).dp, y = 1.dp))
+            Text(text, style = baseStyle.copy(color = Color.Cyan.copy(alpha = 0.7f)),
+                maxLines = 1, softWrap = false, overflow = TextOverflow.Visible,
+                modifier = Modifier.offset(x = 3.dp, y = (-1).dp))
+            Text(text, style = baseStyle, maxLines = 1, softWrap = false, overflow = TextOverflow.Visible)
+        }
+        "MATRIX" -> Text(text, style = baseStyle, maxLines = 1, softWrap = false,
+            overflow = TextOverflow.Visible,
+            modifier = modifier.drawWithContent {
+                drawContent()
+                // 扫描线：模拟数字雨的横向光栅
+                for (y in 0 until size.height.toInt() step 6) {
+                    drawRect(color = Color.Black.copy(alpha = 0.22f),
+                        topLeft = Offset(0f, y.toFloat()), size = Size(size.width, 2f))
+                }
+            })
+        "HOLOGRAM" -> Text(text, style = baseStyle, maxLines = 1, softWrap = false,
+            overflow = TextOverflow.Visible,
+            modifier = modifier.graphicsLayer {
+                val t = progress * 2 * Math.PI
+                rotationY = 14f * sin(t).toFloat()
+                rotationX = 5f * cos(t).toFloat()
+            }.drawWithContent {
+                drawContent()
+                val sweep = progress * size.width
+                drawRect(
+                    brush = Brush.horizontalGradient(
+                        listOf(Color.Transparent, Color.White.copy(alpha = 0.32f), Color.Transparent)
+                    ),
+                    topLeft = Offset(sweep - size.width * 0.25f, 0f),
+                    size = Size(size.width * 0.5f, size.height)
+                )
+            })
+        "LASER" -> Text(text, style = baseStyle, maxLines = 1, softWrap = false,
+            overflow = TextOverflow.Visible,
+            modifier = modifier.drawWithContent {
+                drawContent()
+                val x = progress * size.width * 1.3f - size.width * 0.15f
+                drawRect(
+                    brush = Brush.horizontalGradient(
+                        listOf(Color.Transparent, Color.White.copy(alpha = 0.55f), Color.Transparent)
+                    ),
+                    topLeft = Offset(x, 0f), size = Size(size.width * 0.16f, size.height)
+                )
+            })
+        else -> Text(text, style = baseStyle, maxLines = 1, softWrap = false,
+            overflow = TextOverflow.Visible, modifier = modifier)
     }
 }
 
-/** 字幕设置面板：内嵌 Marquee 页面（需求8） */
+/** 字幕设置面板：文字、速度、字体、字号、颜色、特效、全屏、间隔 */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun MarqueeSettingsPanel(
@@ -236,25 +306,34 @@ private fun MarqueeSettingsPanel(
     val fonts = remember { SystemFonts.available() }
     var fontExpanded by remember { mutableStateOf(false) }
     var effectExpanded by remember { mutableStateOf(false) }
-    var customTextColor by remember { mutableStateOf(settings.marqueeColor) }
-    var customBgColor by remember { mutableStateOf(settings.marqueeBgColor) }
 
-    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp).padding(bottom = 24.dp)) {
+    Column(
+        Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp).padding(bottom = 24.dp)
+    ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text("流光字幕设置", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
             IconButton(onClick = onClose) { Icon(Icons.Filled.Close, "关闭") }
         }
 
-        SettingSlider("滚动速度：${settings.marqueeSpeed}（越大越快）",
-            settings.marqueeSpeed.toFloat(), 10f..160f) {
+        // 需求12：字幕文字输入
+        OutlinedTextField(
+            value = settings.marqueeText,
+            onValueChange = { scope.launch { store.setMarqueeText(it) } },
+            label = { Text("字幕文字（支持表情符号）") },
+            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+            minLines = 2
+        )
+
+        SettingSlider("滚动速度：${settings.marqueeSpeed} px/s（越大越快）",
+            settings.marqueeSpeed.toFloat(), 10f..300f) {
             scope.launch { store.setMarqueeSpeed(it.toInt()) }
         }
         SettingSlider("字号：${settings.marqueeFontSize} sp",
-            settings.marqueeFontSize.toFloat(), 16f..96f) {
+            settings.marqueeFontSize.toFloat(), 16f..120f) {
             scope.launch { store.setMarqueeFontSize(it.toInt()) }
         }
         SettingSlider("两遍文字间隔：${settings.marqueeGap} 格",
-            settings.marqueeGap.toFloat(), 0f..20f) {
+            settings.marqueeGap.toFloat(), 0f..30f) {
             scope.launch { store.setMarqueeGap(it.toInt()) }
         }
 
@@ -278,7 +357,7 @@ private fun MarqueeSettingsPanel(
 
         Text("特效", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 12.dp))
         ExposedDropdownMenuBox(expanded = effectExpanded, onExpandedChange = { effectExpanded = it }) {
-            val current = EFFECTS.firstOrNull { it.first == settings.marqueeEffect }?.second ?: "标准滚动"
+            val current = effectLabel(settings.marqueeEffect)
             OutlinedTextField(
                 value = current, onValueChange = {}, readOnly = true,
                 trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(effectExpanded) },
@@ -294,20 +373,12 @@ private fun MarqueeSettingsPanel(
 
         Text("文字颜色", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 12.dp))
         ColorSwatches(settings.marqueeColor, TEXT_COLORS) {
-            scope.launch { store.setMarqueeColor(it) }; customTextColor = it
-        }
-        HexColorField(customTextColor) {
-            customTextColor = it
-            if (isHexColor(it)) scope.launch { store.setMarqueeColor(it) }
+            scope.launch { store.setMarqueeColor(it) }
         }
 
         Text("背景颜色", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 12.dp))
         ColorSwatches(settings.marqueeBgColor, BG_COLORS) {
-            scope.launch { store.setMarqueeBgColor(it) }; customBgColor = it
-        }
-        HexColorField(customBgColor) {
-            customBgColor = it
-            if (isHexColor(it)) scope.launch { store.setMarqueeBgColor(it) }
+            scope.launch { store.setMarqueeBgColor(it) }
         }
 
         Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -322,8 +393,13 @@ private fun MarqueeSettingsPanel(
     }
 }
 
+private fun effectLabel(value: String): String =
+    EFFECTS.firstOrNull { it.first == value }?.second ?: "标准滚动"
+
 @Composable
-private fun SettingSlider(label: String, value: Float, range: ClosedFloatingPointRange<Float>, onChange: (Float) -> Unit) {
+private fun SettingSlider(
+    label: String, value: Float, range: ClosedFloatingPointRange<Float>, onChange: (Float) -> Unit
+) {
     Text(label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 8.dp))
     Slider(value = value, onValueChange = onChange, valueRange = range, modifier = Modifier.fillMaxWidth())
 }
@@ -331,25 +407,19 @@ private fun SettingSlider(label: String, value: Float, range: ClosedFloatingPoin
 @Composable
 private fun ColorSwatches(current: String, palette: List<Pair<String, String>>, onPick: (String) -> Unit) {
     Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        palette.forEach { (hex, _) ->
-            Box(
-                Modifier.size(36.dp).background(parseColor(hex, Color.Gray), RoundedCornerShape(8.dp))
-                    .border(2.dp, if (current.equals(hex, true)) MaterialTheme.colorScheme.primary else Color.Transparent,
-                        RoundedCornerShape(8.dp))
-                    .clickable { onPick(hex) }
-            )
+        palette.forEach { (hex, name) ->
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Box(
+                    Modifier.size(36.dp).background(parseColor(hex, Color.Gray), RoundedCornerShape(8.dp))
+                        .border(2.dp, if (current.equals(hex, true)) MaterialTheme.colorScheme.primary else Color.Transparent,
+                            RoundedCornerShape(8.dp))
+                        .clickable { onPick(hex) }
+                )
+                Text(name, style = MaterialTheme.typography.labelSmall)
+            }
         }
     }
 }
 
-@Composable
-private fun HexColorField(value: String, onChange: (String) -> Unit) {
-    OutlinedTextField(value = value, onValueChange = onChange, singleLine = true,
-        label = { Text("颜色 HEX（如 #4FC3F7）") }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
-}
-
 private fun parseColor(hex: String, fallback: Color): Color =
     runCatching { Color(android.graphics.Color.parseColor(hex)) }.getOrDefault(fallback)
-
-private fun isHexColor(s: String): Boolean =
-    s.matches(Regex("^#([0-9a-fA-F]{6}|[0-9a-fA-F]{8})$"))

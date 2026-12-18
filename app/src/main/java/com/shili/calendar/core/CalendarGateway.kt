@@ -22,6 +22,7 @@ package com.shili.calendar.core
 
 import com.tyme.holiday.LegalHoliday
 import com.tyme.lunar.LunarDay
+import com.tyme.lunar.LunarYear
 import com.tyme.solar.SolarDay
 import com.tyme.solar.SolarTerm
 import com.tyme.solar.SolarTime
@@ -47,13 +48,17 @@ data class TermInfo(
  * 日期推算结果数据类
  * @param solarDate 推算后的公历日期
  * @param lunarText 推算后的农历文字（如"农历丙午年十一月初十"）
+ * @param lunarNumeric 阴历数字纪年（如"农历 2026年11月10日"）
+ * @param ganzhiYear 干支纪年（如"丙午"）
  * @param weekName 星期（如"五"）
  * @param gregorianDays 公历日数（儒略日整数差）
- * @param equivalentStandardDays 等效标准日数 = 公历日数 / 365.2425
+ * @param equivalentStandardDays 等效标准日数（单位：天）
  */
 data class ComputeResult(
     val solarDate: LocalDate,
     val lunarText: String,
+    val lunarNumeric: String,
+    val ganzhiYear: String,
     val weekName: String,
     val gregorianDays: Long,
     val equivalentStandardDays: Double
@@ -311,6 +316,15 @@ class CalendarGateway {
     fun weekOf(date: LocalDate): String =
         SolarDay.fromYmd(date.year, date.monthValue, date.dayOfMonth).getWeek().getName()
 
+    /**
+     * 判断某农历年是否存在指定的闰月（需求11）。
+     * @return true=存在该闰月；false=不存在（此时 UI 应给出友好提示，不要抛异常）
+     * 实测：2025 年 getLeapMonth()=6（闰六月）；2026 年 =0（无闰月）。
+     */
+    fun hasLeapMonth(lunarYear: Int, lunarMonth: Int): Boolean =
+        runCatching { LunarYear.fromYear(lunarYear).getLeapMonth() == lunarMonth }
+            .getOrDefault(false)
+
     /** 查某日的中国法定假日名称；非假日返回 null */
     fun legalHolidayOf(date: LocalDate): String? {
         val h = LegalHoliday.fromYmd(date.year, date.monthValue, date.dayOfMonth)
@@ -332,9 +346,15 @@ class CalendarGateway {
         return Math.round(b - a)
     }
 
-    /** 等效标准日数 = 公历日数 / 365.2425（回归年折算的小数年数） */
+    /**
+     * 等效标准日数（单位：天）。
+     * 口径说明：先把儒略日差折算成"回归年数"（天 / 365.2425），
+     * 再按 365 天的标准年折算回天数，因此结果单位为"天"：
+     *   等效标准日数 = 公历日数 × 365 ÷ 365.2425
+     * 这样既保留儒略日无累积误差的优点，又满足"日数以天为单位"的要求。
+     */
     fun equivalentStandardDays(gregorianDays: Long): Double =
-        gregorianDays / tropicalYear
+        gregorianDays * 365.0 / tropicalYear
 
     /**
      * 日期推算：起始日 + 天数偏移 -> 完整结果（阳历/阴历/星期/两种日数）。
@@ -344,10 +364,19 @@ class CalendarGateway {
     fun computeFrom(start: LocalDate, offsetDays: Long): ComputeResult {
         val target = start.plusDays(offsetDays)
         val sd = SolarDay.fromYmd(target.year, target.monthValue, target.dayOfMonth)
+        val ld = sd.getLunarDay()
         val days = gregorianDaysBetween(start, target)
+        // 农历数字纪年：tyme4j 的闰月用负数表示（如 -6 = 闰六月）
+        val numeric = if (ld.getMonth() < 0) {
+            "农历 ${ld.getYear()}年闰${-ld.getMonth()}月${ld.getDay()}日"
+        } else {
+            "农历 ${ld.getYear()}年${ld.getMonth()}月${ld.getDay()}日"
+        }
         return ComputeResult(
             solarDate = target,
-            lunarText = sd.getLunarDay().toString(),
+            lunarText = ld.toString(),
+            lunarNumeric = numeric,
+            ganzhiYear = ld.getYearSixtyCycle().getName(),
             weekName = sd.getWeek().getName(),
             gregorianDays = days,
             equivalentStandardDays = equivalentStandardDays(days)

@@ -25,6 +25,9 @@ private val Context.appDataStore: DataStore<Preferences> by preferencesDataStore
 object SettingsKeys {
     val THEME_MODE = stringPreferencesKey("theme_mode")            // SYSTEM / LIGHT / DARK
     val SHOW_LUNAR = booleanPreferencesKey("show_lunar")
+    val DEFAULT_SORT = stringPreferencesKey("default_sort")         // 倒计时默认排序组
+    val SHOW_EXPIRED = booleanPreferencesKey("show_expired")        // 是否显示已过期倒计时
+    val MARQUEE_TEXT = stringPreferencesKey("marquee_text")         // 字幕文字内容
     val MARQUEE_SPEED = intPreferencesKey("marquee_speed")          // px/s
     val MARQUEE_COLOR = stringPreferencesKey("marquee_color")       // 文字颜色
     val MARQUEE_BG_COLOR = stringPreferencesKey("marquee_bg_color") // 背景颜色
@@ -44,6 +47,9 @@ object SettingsKeys {
 data class AppSettings(
     val themeMode: String = "SYSTEM",
     val showLunar: Boolean = true,
+    val defaultSort: String = "DATE",       // DATE / DAYS / TITLE / CREATE
+    val showExpired: Boolean = true,        // 已过期事件是否显示在列表中（始终置底）
+    val marqueeText: String = "距 2027 高考还有 171 天 · 时历提醒你珍惜每一天",
     val marqueeSpeed: Int = 30,
     val marqueeColor: String = "#4FC3F7",
     val marqueeBgColor: String = "#0B1020",
@@ -64,6 +70,10 @@ class SettingsDataStore(private val context: Context) {
         AppSettings(
             themeMode = prefs[SettingsKeys.THEME_MODE] ?: "SYSTEM",
             showLunar = prefs[SettingsKeys.SHOW_LUNAR] ?: true,
+            defaultSort = prefs[SettingsKeys.DEFAULT_SORT] ?: "DATE",
+            showExpired = prefs[SettingsKeys.SHOW_EXPIRED] ?: true,
+            marqueeText = prefs[SettingsKeys.MARQUEE_TEXT]
+                ?: "距 2027 高考还有 171 天 · 时历提醒你珍惜每一天",
             marqueeSpeed = prefs[SettingsKeys.MARQUEE_SPEED] ?: 30,
             marqueeColor = prefs[SettingsKeys.MARQUEE_COLOR] ?: "#4FC3F7",
             marqueeBgColor = prefs[SettingsKeys.MARQUEE_BG_COLOR] ?: "#0B1020",
@@ -84,6 +94,9 @@ class SettingsDataStore(private val context: Context) {
 
     suspend fun setThemeMode(v: String) = set(SettingsKeys.THEME_MODE, v)
     suspend fun setShowLunar(v: Boolean) = set(SettingsKeys.SHOW_LUNAR, v)
+    suspend fun setDefaultSort(v: String) = set(SettingsKeys.DEFAULT_SORT, v)
+    suspend fun setShowExpired(v: Boolean) = set(SettingsKeys.SHOW_EXPIRED, v)
+    suspend fun setMarqueeText(v: String) = set(SettingsKeys.MARQUEE_TEXT, v)
     suspend fun setMarqueeSpeed(v: Int) = set(SettingsKeys.MARQUEE_SPEED, v)
     suspend fun setMarqueeColor(v: String) = set(SettingsKeys.MARQUEE_COLOR, v)
     suspend fun setMarqueeBgColor(v: String) = set(SettingsKeys.MARQUEE_BG_COLOR, v)

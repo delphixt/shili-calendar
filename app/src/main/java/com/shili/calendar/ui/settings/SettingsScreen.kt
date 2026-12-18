@@ -55,6 +55,26 @@ fun SettingsScreen(
 
         Divider(Modifier.padding(vertical = 16.dp))
 
+        Text("必要设置", style = MaterialTheme.typography.titleMedium)
+        Text("倒计时默认排序", style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.padding(top = 8.dp))
+        Row {
+            listOf("DATE" to "日期", "DAYS" to "剩余", "TITLE" to "名称", "CREATE" to "创建").forEach { (value, label) ->
+                FilterChip(
+                    selected = settings.defaultSort == value,
+                    onClick = { vm.setDefaultSort(value) },
+                    label = { Text(label) },
+                    modifier = Modifier.padding(end = 8.dp)
+                )
+            }
+        }
+        Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("显示已过期倒计时（始终排在列表末尾）", modifier = Modifier.weight(1f))
+            Switch(checked = settings.showExpired, onCheckedChange = { vm.setShowExpired(it) })
+        }
+
+        Divider(Modifier.padding(vertical = 16.dp))
+
         Text("其他", style = MaterialTheme.typography.titleMedium)
         SettingsEntry("帮助", "常见问题与口径说明", onHelp)
         SettingsRowDivider()

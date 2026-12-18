@@ -1,28 +1,35 @@
 /*
- * EventEditorScreen.kt —— 添加/编辑倒计时事件（Dialog 弹窗）
- * 作用：输入标题、通过日期/时间控件选择公历日期与时刻，或用数字输入农历日期。
- * 教学注释（需求2）：
- *   - 公历日期用 DatePickerField（系统风格日期选择器），不再手打 yyyy-MM-dd。
- *   - 时刻用 TimePickerField（24 小时制），不再手打 HH:mm。
- *   - 农历日期没有系统选择器（涉及闰月），保留年/月/日数字输入 + 闰月开关。
- *   - 偏移天数等其他数字也保持直接输入。
+ * EventEditorScreen.kt —— 添加/编辑倒计时事件（Dialog 弹窗）V1.2
+ * 作用：输入标题、用日期/时间控件选择公历日期与时刻，或输入农历日期；
+ *       提供固定节日/节气模板，检测"名称与日期冲突"，并给出闰月友好提示。
+ *
+ * 教学注释：
+ *   - 日期/时间仍用 DatePickerField / TimePickerField；数字仍直接输入。
+ *   - 需求6：模板由 FestivalTemplates 动态推算"下一次"日期，农历/节气不硬编码。
+ *   - 需求6：若名称含"劳动节"但选了 3 月 3 日，显示冲突提示 + "使用标准日期"按钮。
+ *   - 需求11：选了闰月但该农历年没有此闰月时，仅提示并自动按普通月保存，不抛异常。
+ *   - 需求7：编辑已有事件时始终显示"删除"按钮。
  */
 package com.shili.calendar.ui.editor
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import com.shili.calendar.core.CalendarGateway
 import com.shili.calendar.data.db.CountdownEvent
 import com.shili.calendar.util.DatePickerField
+import com.shili.calendar.util.FestivalTemplates
 import com.shili.calendar.util.TimePickerField
 import java.time.LocalDate
 import java.time.LocalTime
+import kotlin.math.abs
 
 @Composable
 fun EventEditorScreen(
@@ -35,7 +42,6 @@ fun EventEditorScreen(
     var title by remember { mutableStateOf(event?.title ?: "") }
     var isLunar by remember { mutableStateOf(event?.isLunar ?: false) }
 
-    // 公历日期与时间：用选择器控件（需求2）
     var solarDate by remember {
         mutableStateOf(runCatching { LocalDate.parse(event?.targetDate) }
             .getOrDefault(gateway.today().plusDays(1)))
@@ -45,7 +51,6 @@ fun EventEditorScreen(
             .getOrDefault(LocalTime.MIDNIGHT))
     }
 
-    // 农历日期：年/月/日为数字直接输入，闰月用开关
     var lunarYear by remember { mutableStateOf((event?.lunarYear ?: gateway.today().year).toString()) }
     var lunarMonth by remember { mutableStateOf((event?.lunarMonth ?: 1).toString().removePrefix("-")) }
     var lunarDay by remember { mutableStateOf((event?.lunarDay ?: 1).toString()) }
@@ -53,10 +58,25 @@ fun EventEditorScreen(
 
     var note by remember { mutableStateOf(event?.note ?: "") }
 
-    val presets = listOf(
-        "高考" to gateway.today().year.plus(1).let { LocalDate.of(it, 6, 7) },
-        "元旦" to LocalDate.of(gateway.today().year.plus(1), 1, 1)
-    )
+    // ---- 闰月有效性（需求11）：只提示，不抛异常 ----
+    val lunarYearNum = lunarYear.toIntOrNull() ?: gateway.today().year
+    val lunarMonthNum = abs(lunarMonth.toIntOrNull() ?: 1).coerceIn(1, 12)
+    val invalidLeap = isLunar && lunarLeap && !gateway.hasLeapMonth(lunarYearNum, lunarMonthNum)
+
+    // ---- 名称与日期冲突检测（需求6）----
+    val conflict = remember(title, solarDate, isLunar, lunarYear, lunarMonth, lunarDay, lunarLeap) {
+        val suggestion = FestivalTemplates.suggest(title, gateway) ?: return@remember null
+        val actual = if (isLunar) {
+            runCatching {
+                gateway.lunarToSolar(
+                    lunarYear.toIntOrNull() ?: gateway.today().year,
+                    if (lunarLeap) -lunarMonthNum else lunarMonthNum,
+                    lunarDay.toIntOrNull() ?: 1
+                )
+            }.getOrNull()
+        } else solarDate
+        if (actual != null && actual != suggestion.second) suggestion else null
+    }
 
     Dialog(onDismissRequest = onDismiss) {
         Surface(shape = MaterialTheme.shapes.large, tonalElevation = 6.dp) {
@@ -78,16 +98,10 @@ fun EventEditorScreen(
                 }
 
                 if (!isLunar) {
-                    DatePickerField(
-                        label = "公历日期", date = solarDate,
-                        onDateChange = { solarDate = it },
-                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
-                    )
-                    TimePickerField(
-                        label = "时刻", time = targetTime,
-                        onTimeChange = { targetTime = it },
-                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
-                    )
+                    DatePickerField("公历日期", solarDate, { solarDate = it },
+                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
+                    TimePickerField("时刻", targetTime, { targetTime = it },
+                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
                 } else {
                     Row(Modifier.padding(top = 8.dp)) {
                         OutlinedTextField(value = lunarYear, onValueChange = { lunarYear = it },
@@ -99,9 +113,38 @@ fun EventEditorScreen(
                         OutlinedTextField(value = lunarDay, onValueChange = { lunarDay = it },
                             label = { Text("农历日") }, modifier = Modifier.weight(1f))
                     }
-                    Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text("闰月", modifier = Modifier.weight(1f))
                         Switch(checked = lunarLeap, onCheckedChange = { lunarLeap = it })
+                    }
+                    if (invalidLeap) {
+                        Text(
+                            "提示：$lunarYearNum 年没有闰$lunarMonthNum 月，将按普通$lunarMonthNum 月保存。",
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.padding(top = 4.dp)
+                        )
+                    }
+                }
+
+                conflict?.let { (template, standardDate) ->
+                    Card(
+                        Modifier.fillMaxWidth().padding(top = 8.dp),
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.errorContainer
+                        )
+                    ) {
+                        Column(Modifier.padding(12.dp)) {
+                            Text("日期可能不正确", style = MaterialTheme.typography.titleSmall)
+                            Text("「${title}」的标准日期应为 $standardDate（${template.name}），当前选择的不一致。",
+                                style = MaterialTheme.typography.bodySmall)
+                            TextButton(onClick = {
+                                title = template.name
+                                solarDate = standardDate
+                                isLunar = false
+                                targetTime = LocalTime.MIDNIGHT
+                            }) { Text("使用标准日期") }
+                        }
                     }
                 }
 
@@ -110,28 +153,34 @@ fun EventEditorScreen(
                     label = { Text("备注（可选）") }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
                 )
 
-                Text("快捷模板", style = MaterialTheme.typography.labelLarge,
-                    modifier = Modifier.padding(top = 12.dp))
-                Row {
-                    presets.forEach { (name, date) ->
+                Text("快捷模板（点击自动填好名称与下一次日期）",
+                    style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 12.dp))
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
+                    FestivalTemplates.ALL.forEach { template ->
+                        val date = FestivalTemplates.nextDate(template, gateway)
                         AssistChip(
-                            onClick = { title = name; solarDate = date; isLunar = false },
-                            label = { Text(name) },
+                            onClick = {
+                                title = template.name
+                                date?.let { solarDate = it }
+                                isLunar = false
+                                targetTime = LocalTime.MIDNIGHT
+                            },
+                            label = { Text(template.name) },
                             modifier = Modifier.padding(end = 8.dp)
                         )
                     }
                 }
 
                 Spacer(Modifier.height(20.dp))
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    if (event != null && !event.isPreset) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    if (event != null) {
                         TextButton(onClick = { onDelete(event) }) { Text("删除") }
                     }
                     Spacer(Modifier.weight(1f))
                     TextButton(onClick = onDismiss) { Text("取消") }
                     Button(
                         onClick = {
-                            val month = lunarMonth.toIntOrNull() ?: 1
+                            val month = lunarMonthNum
                             onSave(
                                 CountdownEvent(
                                     id = event?.id ?: 0,
@@ -139,8 +188,8 @@ fun EventEditorScreen(
                                     targetDate = solarDate.toString(),
                                     targetTime = targetTime.toString().take(5) + ":00",
                                     isLunar = isLunar,
-                                    lunarYear = lunarYear.toIntOrNull() ?: 0,
-                                    lunarMonth = if (lunarLeap) -month else month,
+                                    lunarYear = lunarYearNum,
+                                    lunarMonth = if (lunarLeap && !invalidLeap) -month else month,
                                     lunarDay = lunarDay.toIntOrNull() ?: 1,
                                     colorHex = event?.colorHex ?: "#1565C0",
                                     note = note
