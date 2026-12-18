@@ -1,9 +1,9 @@
-/*
- * Version Catalog —— 依赖版本的"单一真相源"
- * 作用：把所有库的版本和坐标集中在一个文件，子模块用 libs.xxx 引用。
- * 教学注释：升级依赖时只改这个文件一处；类型安全的访问器（libs.androidx.room.runtime）由 Gradle 自动生成。
- * 所有版本均于 2026-12-18 从 Maven Central / Google Maven 实测确认。
- */
+# Version Catalog —— 依赖版本的"单一真相源"
+# 作用：把所有库的版本和坐标集中在一个文件，子模块用 libs.xxx 引用。
+# 教学注释：升级依赖时只改这个文件一处；类型安全的访问器（libs.androidx.room.runtime）由 Gradle 自动生成。
+# 注意：TOML 只支持 # 注释，不支持 /* */ 块注释。
+# 所有版本均于 2026-12-18 从 Maven Central / Google Maven 实测确认。
+
 [versions]
 agp = "8.13.2"
 kotlin = "2.2.21"
