@@ -1,20 +1,14 @@
 # ============================================================================
 # 云端打包流水线 —— GitHub Actions
-# 作用：把本工程推到 GitHub 后，在 GitHub 的 Linux 云主机上编译出 APK。
-# 对用户的好处：本机不需要 Android Studio / JDK / Gradle / Android SDK。
+# 在 GitHub 的免费 Ubuntu 云主机上编译 APK，本机无需 Android Studio / SDK / Gradle。
 #
-# 教学说明：
-#   1) actions/checkout 把仓库代码拉到云端 Worker。
-#   2) actions/setup-java 安装 JDK 17 —— AGP 8.13 的强制要求。
-#   3) android-actions/setup-android + sdkmanager 安装 API 36 与 Build Tools。
-#   4) ./gradlew assembleDebug 调用项目自带的 Gradle Wrapper 编译调试版 APK。
-#      调试版使用 Gradle 自动生成的调试密钥签名，可直接安装，无需自己配 keystore。
-#   5) actions/upload-artifact 把 APK 上传到 Actions 页面，可在浏览器下载。
+# 2026-12-18 修正：弃用 android-actions/setup-android@v3（其内部 installs 已废弃的
+# 'tools' 包会失败）；改用 GitHub Runner 预装的 Android SDK，直接调用 sdkmanager
+# 安装本工程需要的 platform 36 / build-tools 35.0.0。
 # ============================================================================
 
 name: Build ShiLi APK
 
-# 触发条件：推送代码、手动点击 Run workflow、或提交 PR
 on:
   push:
     branches: [ main, master ]
@@ -22,44 +16,48 @@ on:
 
 jobs:
   build:
-    # GitHub 提供的免费 Ubuntu 云主机
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    env:
+      # ubuntu-latest 镜像预装 Android SDK 的固定路径
+      ANDROID_HOME: /usr/local/lib/android/sdk
+      ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
 
     steps:
-      # 步骤 1：检出源码
+      # 步骤 1：拉取源码
       - name: Checkout source
         uses: actions/checkout@v4
 
-      # 步骤 2：安装 JDK 17（Temurin 是 OpenJDK 的发行版）
+      # 步骤 2：JDK 17（AGP 8.13 强制要求）
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
 
-      # 步骤 3：安装 Android SDK 命令行工具与必需组件
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: Install Android platforms and build tools
+      # 步骤 3：安装本工程需要的 SDK 组件（使用预装 SDK 自带的 sdkmanager）
+      - name: Install Android SDK components
+        shell: bash
         run: |
-          sdkmanager "platforms;android-36" "build-tools;35.0.0" "platform-tools"
+          SDKMANAGER=$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | head -n 1)
+          if [ -z "$SDKMANAGER" ]; then echo "sdkmanager not found"; exit 1; fi
+          echo "Using sdkmanager: $SDKMANAGER"
+          yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
+          "$SDKMANAGER" "platforms;android-36" "build-tools;35.0.0" "platform-tools"
 
-      # 步骤 4：给 Wrapper 执行权限，并开始编译
-      # --stacktrace：失败时输出完整调用栈，便于定位 Kotlin/Gradle 错误
+      # 步骤 4：编译 debug APK
       - name: Build debug APK
         run: |
           chmod +x ./gradlew
           ./gradlew assembleDebug --stacktrace --no-daemon
 
-      # 步骤 5：校验产物确实生成（避免上传空目录）
+      # 步骤 5：验证产物
       - name: Verify APK output
         run: |
           test -f app/build/outputs/apk/debug/app-debug.apk
           ls -lh app/build/outputs/apk/debug/app-debug.apk
 
-      # 步骤 6：上传 APK 到 Actions 产物区（在网页上可直接下载）
+      # 步骤 6：上传 APK 到 Actions 产物区
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
@@ -68,7 +66,7 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-      # 步骤 7：同时把开发文档一并打包上传，方便一起取用
+      # 步骤 7：一并上传开发文档
       - name: Upload docs artifact
         uses: actions/upload-artifact@v4
         with:
