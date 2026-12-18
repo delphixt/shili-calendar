@@ -19,12 +19,12 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.navigation.NavDestination.Companion.hierarchy
-import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
 import com.shili.calendar.ShiLiApp
 import com.shili.calendar.ui.compute.DateComputeScreen
 import com.shili.calendar.ui.converter.ConverterScreen
@@ -32,10 +32,9 @@ import com.shili.calendar.ui.countdown.CountdownRoute
 import com.shili.calendar.ui.interval.IntervalScreen
 import com.shili.calendar.ui.marquee.MarqueeTickerScreen
 import com.shili.calendar.ui.settings.SettingsScreen
-import com.shili.calendar.util.SettingsVmFactory
 import com.shili.calendar.ui.solarterm.SolarTermScreen
+import com.shili.calendar.util.SettingsVmFactory
 
-/** 底部导航项定义（路由 + 图标 + 文字） */
 private data class NavItem(val route: String, val label: String, val icon: androidx.compose.ui.graphics.vector.ImageVector)
 
 private val navItems = listOf(
@@ -50,24 +49,27 @@ private val navItems = listOf(
 fun AppNavHost(app: ShiLiApp) {
     val navController = rememberNavController()
     val container = app.container
+    val currentRoute = navController.currentBackStackEntryAsState().value?.destination?.route
 
     Scaffold(
         bottomBar = {
-            NavigationBar {
-                val current = navController.currentBackStackEntryAsState().value?.destination
-                navItems.forEach { item ->
-                    NavigationBarItem(
-                        selected = current?.hierarchy?.any { it.route == item.route } == true,
-                        onClick = {
-                            navController.navigate(item.route) {
-                                popUpTo(navController.graph.findStartDestination().id) { saveState = true }
-                                launchSingleTop = true
-                                restoreState = true
-                            }
-                        },
-                        icon = { Icon(item.icon, contentDescription = item.label) },
-                        label = { Text(item.label) }
-                    )
+            // 全屏字幕页与帮助/关于页隐藏底部导航栏
+            if (currentRoute != "marquee_full" && currentRoute != "help" && currentRoute != "about") {
+                NavigationBar {
+                    navItems.forEach { item ->
+                        NavigationBarItem(
+                            selected = currentRoute == item.route,
+                            onClick = {
+                                navController.navigate(item.route) {
+                                    popUpTo(navController.graph.startDestinationId) { saveState = true }
+                                    launchSingleTop = true
+                                    restoreState = true
+                                }
+                            },
+                            icon = { Icon(item.icon, contentDescription = item.label) },
+                            label = { Text(item.label) }
+                        )
+                    }
                 }
             }
         }
@@ -77,27 +79,29 @@ fun AppNavHost(app: ShiLiApp) {
             startDestination = "countdown",
             modifier = Modifier.padding(padding)
         ) {
-            // 倒计时首页（含事件编辑入口）
             composable("countdown") {
-                CountdownRoute(
-                    gateway = container.calendarGateway,
-                    repo = container.eventRepository,
-                    onOpenMarquee = { navController.navigate("marquee") }
-                )
+                CountdownRoute(gateway = container.calendarGateway, repo = container.eventRepository)
             }
-            // 节气查询
             composable("solarterm") { SolarTermScreen(gateway = container.calendarGateway) }
-            // 工具聚合页（推算 / 间隔 / 互查）
             composable("tools") { ToolsHubScreen(navController) }
             composable("compute") { DateComputeScreen(gateway = container.calendarGateway) }
             composable("interval") { IntervalScreen(gateway = container.calendarGateway) }
             composable("converter") { ConverterScreen(gateway = container.calendarGateway) }
-            // 流光字幕
             composable("marquee") {
-                MarqueeTickerScreen(settingsFlow = container.settingsDataStore.settings)
+                MarqueeTickerScreen(
+                    settingsFlow = container.settingsDataStore.settings,
+                    store = container.settingsDataStore
+                )
             }
-            // 设置
-            composable("settings") { SettingsScreen(vmFactory = { SettingsVmFactory(container.settingsDataStore) }) }
+            composable("settings") {
+                SettingsScreen(
+                    vmFactory = { SettingsVmFactory(container.settingsDataStore) },
+                    onHelp = { navController.navigate("help") },
+                    onAbout = { navController.navigate("about") }
+                )
+            }
+            composable("help") { HelpScreen(onBack = { navController.popBackStack() }) }
+            composable("about") { AboutScreen(onBack = { navController.popBackStack() }) }
         }
     }
 }

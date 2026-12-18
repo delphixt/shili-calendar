@@ -74,6 +74,32 @@ data class ZodiacResult(
 )
 
 /**
+ * 日期详情：公历↔农历互查结果卡片所需的全部字段（V2 增强）。
+ * @param solarDate 公历日期
+ * @param lunarText 农历文字（如"农历丙午年十一月初十"）
+ * @param weekName 星期中文名（如"五"）
+ * @param lunarMonthName 农历月名（如"闰六月"，已含"闰"字）
+ * @param lunarMonthDays 本农历月总天数（29 或 30）
+ * @param isLeapMonth 本农历月是否为闰月
+ * @param ganzhiYear 干支纪年（如"丙午"）
+ * @param zodiac 生肖（如"马"）
+ * @param todayTerm 当日所处节气（如"大雪"）
+ * @param monthTerms 本农历月内的节气交接列表（含精确时刻）
+ */
+data class DateDetail(
+    val solarDate: LocalDate,
+    val lunarText: String,
+    val weekName: String,
+    val lunarMonthName: String,
+    val lunarMonthDays: Int,
+    val isLeapMonth: Boolean,
+    val ganzhiYear: String,
+    val zodiac: String,
+    val todayTerm: String,
+    val monthTerms: List<TermInfo>
+)
+
+/**
  * 历法网关：所有日期/节气/农历运算的唯一入口。
  * 无状态、线程安全，可安全在协程 Dispatchers.Default 中调用。
  */
@@ -221,6 +247,65 @@ class CalendarGateway {
     // ------------------------------------------------------------------
     // 五、法定假日 / 特殊日
     // ------------------------------------------------------------------
+
+    /**
+     * 生成某公历日的完整详情（互查页增强结果）。
+     *
+     * 教学注释：
+     *   - 农历月天数/闰月：LunarDay.getLunarMonth() 得到 LunarMonth，
+     *     getDayCount() 返回 29/30，isLeap() 标记闰月（实测 2025 闰六月返回 true）。
+     *   - 本月节气：先求农历月初一与月末的公历区间，再从相邻年份的节气序列中
+     *     筛出交接日落在该区间的项。必须遍历 year-1..year+1，因为跨年节气
+     *     （如冬至/小寒）会落在相邻公历年（实测 2026-12 的农历十一月含 2027 小寒）。
+     */
+    fun detailOf(date: LocalDate): DateDetail {
+        val solar = SolarDay.fromYmd(date.year, date.monthValue, date.dayOfMonth)
+        val lunar = solar.getLunarDay()
+        val lunarMonth = lunar.getLunarMonth()
+        // 月初公历日 = 今日往前退 (农历日-1) 天。
+        // 用 SolarDay.next(n) 而非 LunarMonth.getFirstDay()，避免 Java bridge 方法在 Kotlin 侧产生重载歧义。
+        val firstSolar = solar.next(1 - lunar.getDay())
+        val monthStart: LocalDate = LocalDate.of(
+            firstSolar.getYear(), firstSolar.getMonth(), firstSolar.getDay()
+        )
+        val monthEnd = monthStart.plusDays((lunarMonth.getDayCount() - 1).toLong())
+
+        val terms = mutableListOf<TermInfo>()
+        for (year in (date.year - 1)..(date.year + 1)) {
+            var term = SolarTerm.fromName(year, "小寒")
+            repeat(24) {
+                val d = term.getSolarDay().let {
+                    LocalDate.of(it.getYear(), it.getMonth(), it.getDay())
+                }
+                if (!d.isBefore(monthStart) && !d.isAfter(monthEnd)) {
+                    val exact = term.getJulianDay().getSolarTime()
+                    terms += TermInfo(
+                        name = term.getName(),
+                        solarDate = d,
+                        exactTime = LocalDateTime.of(
+                            exact.getYear(), exact.getMonth(), exact.getDay(),
+                            exact.getHour(), exact.getMinute(), exact.getSecond()
+                        ),
+                        isJie = term.isJie()
+                    )
+                }
+                term = term.next(1)
+            }
+        }
+
+        return DateDetail(
+            solarDate = date,
+            lunarText = lunar.toString(),
+            weekName = solar.getWeek().getName(),
+            lunarMonthName = lunarMonth.getName(),
+            lunarMonthDays = lunarMonth.getDayCount(),
+            isLeapMonth = lunarMonth.isLeap(),
+            ganzhiYear = lunar.getYearSixtyCycle().getName(),
+            zodiac = lunar.getYearSixtyCycle().getEarthBranch().getZodiac().getName(),
+            todayTerm = solar.getTerm().getName(),
+            monthTerms = terms
+        )
+    }
 
     /** 查某日的星期中文名（如"五"表示星期五） */
     fun weekOf(date: LocalDate): String =

@@ -1,51 +1,49 @@
 /*
  * DateComputeScreen.kt —— 日期推算窗体
- * 作用：起始日 + 天数偏移 → 阳历/阴历/星期/公历日数/等效标准日数。
+ * 作用：起始日（日期选择器）+ 天数偏移（直接输入）→ 阳历/阴历/星期/公历日数/等效标准日数。
  * 等效标准日数口径（已确认）：儒略日差 ÷ 365.2425。
  */
 package com.shili.calendar.ui.compute
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.shili.calendar.core.CalendarGateway
 import com.shili.calendar.core.ComputeResult
+import com.shili.calendar.util.DatePickerField
 import java.time.LocalDate
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DateComputeScreen(gateway: CalendarGateway) {
-    var startText by remember { mutableStateOf(gateway.today().toString()) }
-    var offsetText by remember { mutableStateOf("100") }
+    var startDate by remember { mutableStateOf(gateway.today()) }
+    var offsetText by remember { mutableStateOf("100") } // 数字直接输入
     var result by remember { mutableStateOf<ComputeResult?>(null) }
     var error by remember { mutableStateOf("") }
 
-    Column(Modifier.fillMaxSize().padding(16.dp)) {
+    Column(Modifier.fillMaxSize().padding(16.dp).verticalScroll(rememberScrollState())) {
         Text("日期推算", style = MaterialTheme.typography.headlineMedium)
         Spacer(Modifier.height(12.dp))
 
-        OutlinedTextField(
-            value = startText, onValueChange = { startText = it },
-            label = { Text("起始日期 (yyyy-MM-dd)") }, singleLine = true,
-            modifier = Modifier.fillMaxWidth()
-        )
+        DatePickerField("起始日期", startDate, { startDate = it }, Modifier.fillMaxWidth())
+
         OutlinedTextField(
             value = offsetText, onValueChange = { offsetText = it },
-            label = { Text("偏移天数（可负）") }, singleLine = true,
+            label = { Text("偏移天数（可负，直接输入）") }, singleLine = true,
             modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
         )
+
         Button(
             onClick = {
-                val start = runCatching { LocalDate.parse(startText) }.getOrNull()
                 val offset = offsetText.toLongOrNull()
-                if (start == null || offset == null) {
-                    error = "请输入合法日期与整数天数"; result = null
+                if (offset == null) {
+                    error = "请输入合法的整数天数"; result = null
                 } else {
                     error = ""
-                    // 推算在后台线程执行
-                    result = runCatching { gateway.computeFrom(start, offset) }
+                    result = runCatching { gateway.computeFrom(startDate, offset) }
                         .getOrElse { error = "计算失败：${it.message}"; null }
                 }
             },

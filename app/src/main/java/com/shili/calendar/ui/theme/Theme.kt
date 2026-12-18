@@ -1,7 +1,8 @@
 /*
- * Theme.kt —— 主题组装
- * 作用：根据系统深色模式或用户配置，提供 Material 3 配色；注意 Compose 中从不硬编码颜色给组件，
- *      而是通过 MaterialTheme.colorScheme 取色，这样切主题全 App 自动跟随。
+ * Theme.kt —— 主题组装（需求13：修复主题模式不生效）
+ * 作用：根据用户配置（SYSTEM/LIGHT/DARK）提供 Material 3 配色。
+ * 修复要点：原先 darkTheme 永远是 isSystemInDarkTheme()，设置页切换不生效；
+ *           现在由 MainActivity 读取 DataStore 的 themeMode 传入，切换即时重组全 App。
  */
 package com.shili.calendar.ui.theme
 
@@ -15,26 +16,31 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 
-// 亮色配色方案
 private val LightColors = lightColorScheme(
     primary = PrimaryLight,
     error = CountdownRed
 )
 
-// 暗色配色方案
 private val DarkColors = darkColorScheme(
     primary = PrimaryDark,
     error = CountdownRed
 )
 
+/**
+ * @param themeMode 主题模式字符串："SYSTEM" / "LIGHT" / "DARK"
+ */
 @Composable
 fun ShiLiTheme(
-    darkTheme: Boolean = isSystemInDarkTheme(), // 实际项目中这里读 DataStore 的 theme_mode
+    themeMode: String = "SYSTEM",
     content: @Composable () -> Unit
 ) {
+    val darkTheme = when (themeMode) {
+        "DARK" -> true
+        "LIGHT" -> false
+        else -> isSystemInDarkTheme()
+    }
     val colorScheme = if (darkTheme) DarkColors else LightColors
 
-    // SideEffect：在 Compose 组合完成后同步系统状态栏图标颜色（与主题一致）
     val view = LocalView.current
     if (!view.isInEditMode) {
         SideEffect {
@@ -43,9 +49,5 @@ fun ShiLiTheme(
         }
     }
 
-    MaterialTheme(
-        colorScheme = colorScheme,
-        typography = ShiLiTypography,
-        content = content
-    )
+    MaterialTheme(colorScheme = colorScheme, typography = ShiLiTypography, content = content)
 }

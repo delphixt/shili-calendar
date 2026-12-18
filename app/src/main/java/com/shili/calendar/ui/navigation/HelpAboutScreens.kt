@@ -1,0 +1,94 @@
+/*
+ * HelpAboutScreens.kt —— 帮助 / 关于 页面（需求14）
+ * 作用：提供使用说明、口径说明与版本信息，让用户在 App 内即可查到关键概念。
+ * 教学注释：纯展示型 Composable，用 verticalScroll 保证内容可完整浏览。
+ */
+package com.shili.calendar.ui.navigation
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material3.*
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun HelpScreen(onBack: () -> Unit) {
+    Scaffold(topBar = {
+        TopAppBar(title = { Text("帮助") }, navigationIcon = {
+            IconButton(onBack) { Icon(Icons.Filled.ArrowBack, "返回") }
+        })
+    }) { pad ->
+        Column(Modifier.padding(pad).padding(16.dp).verticalScroll(rememberScrollState())) {
+            HelpSection("倒计时", listOf(
+                "以每天 0:00 为分隔点显示剩余天数；可新增公历/农历日期事件。",
+                "支持按日期、剩余天数、名称、创建顺序等多种排序。",
+                "长按任意倒计时卡片可弹出菜单，进行编辑或删除。"
+            ))
+            HelpSection("节气", listOf(
+                "展示公历年的 24 节气及精确交接时刻（精确到秒）。",
+                "历法内核使用 tyme4j，算法源自寿星天文历，避免自行计算累积误差。"
+            ))
+            HelpSection("互查工具", listOf(
+                "农历↔阳历互查结果含星期、农历月天数、闰月、干支纪年、生肖、当日节气、本月节气及交接时刻。",
+                "生肖年龄可分别按出生公历日期或农历日期查询，年份范围 1900-2050。",
+                "生肖分界标准：农历正月初一（民俗标准）。",
+                "等效标准日数 = 公历日数（儒略日差）÷ 365.2425。"
+            ))
+            HelpSection("流光字幕", listOf(
+                "滚动字幕的所有设置都在字幕页右上角齿轮中：速度、字体、字号、文字/背景颜色、特效、真全屏、两遍间隔。",
+                "真全屏覆盖刘海、状态栏和导航栏；从屏幕边缘滑入可临时显示系统栏。"
+            ))
+            HelpSection("主题", listOf(
+                "在设置页切换跟随系统/浅色/深色，切换后立即生效并持久保存。"
+            ))
+        }
+    }
+}
+
+@Composable
+private fun HelpSection(title: String, lines: List<String>) {
+    Text(title, style = MaterialTheme.typography.titleMedium,
+        color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 16.dp))
+    lines.forEach { line ->
+        Row(Modifier.padding(top = 6.dp)) {
+            Text("•", modifier = Modifier.padding(end = 6.dp))
+            Text(line, style = MaterialTheme.typography.bodyMedium)
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun AboutScreen(onBack: () -> Unit) {
+    Scaffold(topBar = {
+        TopAppBar(title = { Text("关于") }, navigationIcon = {
+            IconButton(onBack) { Icon(Icons.Filled.ArrowBack, "返回") }
+        })
+    }) { pad ->
+        Column(Modifier.padding(pad).padding(16.dp).verticalScroll(rememberScrollState())) {
+            Text("时历 · ShiLi Calendar", style = MaterialTheme.typography.headlineMedium)
+            Text("版本 1.1.0（V2 功能迭代）", style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
+            Spacer(Modifier.height(16.dp))
+            Text("寓意「历历在目、历法在掌」，集倒计时、节气查询、农历阳历互查、日期推算、流光字幕于一体。",
+                style = MaterialTheme.typography.bodyLarge)
+            Spacer(Modifier.height(16.dp))
+            Text("技术栈", style = MaterialTheme.typography.titleMedium)
+            listOf(
+                "Jetpack Compose + Material 3（声明式 UI）",
+                "Kotlin 协程 + Flow（异步与配置流）",
+                "Room（事件持久化）+ DataStore（配置持久化）",
+                "tyme4j 1.5.5（历法内核，MIT）",
+                "Jetpack Navigation Compose（页面路由）"
+            ).forEach { Text("• $it", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 4.dp)) }
+            Spacer(Modifier.height(24.dp))
+            Text("历法算法由 tyme4j 提供，本项目不自行推算节气与闰月，避免累积误差。",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
