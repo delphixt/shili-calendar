@@ -148,7 +148,7 @@ fun MarqueeTickerScreen(settingsFlow: Flow<AppSettings>, store: SettingsDataStor
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.CenterStart) {
             Row(
                 modifier = Modifier
-                    .wrapContentWidth(unbounded = true, align = Alignment.CenterStart)
+                    .wrapContentWidth(unbounded = true, align = Alignment.Start)
                     .graphicsLayer { translationX = -progress * cyclePx },
                 verticalAlignment = Alignment.CenterVertically
             ) {
