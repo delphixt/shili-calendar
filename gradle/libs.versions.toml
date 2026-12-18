@@ -8,9 +8,12 @@
 agp = "8.13.2"
 kotlin = "2.2.21"
 ksp = "2.2.21-2.0.5"
-composeBom = "2026.12.00"
-activityCompose = "1.13.0"
-navigation = "2.10.2"
+# 版本经云端构建实测：以下组合兼容 AGP 8.13.2 / compileSdk 36
+# 更高版本（BOM 2026.12.00、Navigation 2.10.2）要求 AGP 9.1 + compileSdk 37，
+# 而 API 37 平台尚未公开发布，故采用此稳定组合。
+composeBom = "2026.06.01"
+activityCompose = "1.12.4"
+navigation = "2.9.8"
 room = "2.8.5"
 datastore = "1.3.0"
 lifecycle = "2.9.4"
