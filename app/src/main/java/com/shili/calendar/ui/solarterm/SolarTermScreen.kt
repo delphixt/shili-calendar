@@ -83,7 +83,7 @@ fun SolarTermScreen(gateway: CalendarGateway) {
             color = MaterialTheme.colorScheme.onSurfaceVariant)
 
         LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            items(terms.indices, key = { "${terms[it].name}-${terms[it].solarDate}" }) { i ->
+            items(terms.size, key = { i -> "${terms[i].name}-${terms[i].solarDate}" }) { i ->
                 TermRow(terms[i], terms.getOrNull(i + 1)?.solarDate, gateway, copy)
             }
         }

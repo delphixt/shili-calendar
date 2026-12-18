@@ -18,6 +18,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -259,13 +260,12 @@ private fun TickerText(
         "NEON", "MATRIX" -> color.copy(alpha = 0.9f)
         else -> Color.Transparent
     }
-    val baseStyle = TextStyle(
+    // Compose 新版 TextStyle 主构造器只收 SpanStyle/ParagraphStyle，
+    // 扁平参数需通过 TextStyle.Default.copy(...) 设置（copy 同时提供 color / brush 两个重载，不能混传）。
+    val base = TextStyle.Default.copy(
         fontFamily = fontFamily,
         fontSize = fontSize.sp,
         fontWeight = FontWeight.Bold,
-        color = if (brush != null) Color.Unspecified
-                else if (effect == "MATRIX") Color(0xFF39FF14) else color,
-        brush = brush,
         shadow = when (effect) {
             "NEON" -> Shadow(blurRadius = 20f, color = glow)
             "MATRIX" -> Shadow(blurRadius = 14f, color = Color(0xFF39FF14))
@@ -276,12 +276,19 @@ private fun TickerText(
             else -> Shadow(blurRadius = 0f)
         }
     )
+    val baseStyle = if (brush != null) {
+        base.copy(brush = brush)
+    } else {
+        base.copy(color = if (effect == "MATRIX") Color(0xFF39FF14) else color)
+    }
+    // 故障色差、镜面倒影需要纯色副本
+    val noBrushBase = if (brush != null) base.copy(brush = null) else base
 
     when (effect) {
         "BLINK" -> {
             val blink = rememberInfiniteTransition(label = "blink")
             val a by blink.animateFloat(
-                0.3f, 1f, infiniteRepeatable(tween(700), RepeatMode.Reverse), label = "a"
+                0.3f, 1f, infiniteRepeatable(tween<Float>(700), RepeatMode.Reverse), label = "a"
             )
             Text(
                 text, style = baseStyle, maxLines = 1, softWrap = false,
@@ -292,19 +299,19 @@ private fun TickerText(
             Text(text, style = baseStyle, maxLines = 1, softWrap = false, overflow = TextOverflow.Visible)
             Text(
                 text,
-                style = baseStyle.copy(brush = null, color = color.copy(alpha = 0.25f)),
+                style = noBrushBase.copy(color = color.copy(alpha = 0.25f)),
                 maxLines = 1, softWrap = false, overflow = TextOverflow.Visible,
                 modifier = Modifier.scale(1f, -1f)
             )
         }
         "GLITCH" -> Box(modifier) {
             Text(
-                text, style = baseStyle.copy(brush = null, color = Color.Red.copy(alpha = 0.7f)),
+                text, style = noBrushBase.copy(color = Color.Red.copy(alpha = 0.7f)),
                 maxLines = 1, softWrap = false, overflow = TextOverflow.Visible,
                 modifier = Modifier.offset(x = (-3).dp, y = 1.dp)
             )
             Text(
-                text, style = baseStyle.copy(brush = null, color = Color.Cyan.copy(alpha = 0.7f)),
+                text, style = noBrushBase.copy(color = Color.Cyan.copy(alpha = 0.7f)),
                 maxLines = 1, softWrap = false, overflow = TextOverflow.Visible,
                 modifier = Modifier.offset(x = 3.dp, y = (-1).dp)
             )
