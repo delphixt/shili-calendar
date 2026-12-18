@@ -45,14 +45,17 @@ data class TermInfo(
 )
 
 /**
- * 日期推算结果数据类
+ * 日期推算结果数据类（V1.3：去掉等效标准日数，改为权威历元日数）
  * @param solarDate 推算后的公历日期
  * @param lunarText 推算后的农历文字（如"农历丙午年十一月初十"）
  * @param lunarNumeric 阴历数字纪年（如"农历 2026年11月10日"）
  * @param ganzhiYear 干支纪年（如"丙午"）
  * @param weekName 星期（如"五"）
- * @param gregorianDays 公历日数（儒略日整数差）
- * @param equivalentStandardDays 等效标准日数（单位：天）
+ * @param gregorianDays 公历日数：该日距公元 1 年 1 月 1 日的整日数（起点当日=0），
+ *                      由 java.time 的前置格里高利历 EpochDay 计算，权威且无累积误差
+ * @param julianDay 儒略日数（JD）：tyme4j JulianDay.getDay()，历元为公元前 4713 年 1 月 1 日 12:00；
+ *                  0:00 对应小数部分 .5（因 JD 以正午为起点）
+ * @param extras 常用日期信息（星座/节日/节气倒计时/月相等）
  */
 data class ComputeResult(
     val solarDate: LocalDate,
@@ -61,7 +64,45 @@ data class ComputeResult(
     val ganzhiYear: String,
     val weekName: String,
     val gregorianDays: Long,
-    val equivalentStandardDays: Double
+    val julianDay: Double,
+    val extras: DayExtras
+)
+
+/**
+ * 常用日期信息（V1.3 需求4）：所有推算/互查/间隔结果共用的增强字段。
+ * 全部由 tyme4j 1.5.5 / java.time 提供，不自行推算历法，避免累积误差。
+ */
+data class DayExtras(
+    val constellation: String,          // 星座（如"射手"，UI 追加"座"）
+    val solarFestival: String?,         // 公历节日（如"国庆节"），无则 null
+    val lunarFestival: String?,         // 农历节日（如"春节"），无则 null
+    val legalHoliday: String?,          // 法定假日（含"（休）/（班）"），无则 null
+    val dayOfYear: Int,                 // 年内第几天（1 起算）
+    val daysLeftInYear: Int,            // 距年末还剩几天（含当日之后的整天数）
+    val phase: String,                  // 月相（如"盈凸月"）
+    val phenology: String,              // 七十二候（如"荔挺出"）
+    val seasonalNote: String?,          // 数九/三伏描述，无则 null
+    val ganzhiDay: String,              // 日干支（如"丙寅"）
+    val twentyEightStar: String,        // 二十八宿（如"牛"）
+    val duty: String,                   // 建除十二值（如"满"）
+    val nextTerm: TermInfo?,            // 下一节气（含精确交接时刻）
+    val daysToNextTerm: Long,           // 距下一节气还有几天（按公历日差）
+    val lunarMonthGanzhi: String,       // 农历月干支（如"庚子"）
+    val lunarDayGanzhi: String          // 农历日干支（如"丙寅"）
+)
+
+/**
+ * 间隔计算结果（V1.3）：除了年月日/月日/总天数，补充周数、期间节气数与起止日增强信息。
+ */
+data class IntervalResult(
+    val yearsMonthsDays: String,
+    val monthsDays: String,
+    val totalDays: Long,
+    val wholeWeeks: Long,
+    val remainderDays: Long,
+    val termCount: Int,
+    val fromExtras: DayExtras,
+    val toExtras: DayExtras
 )
 
 /**
@@ -101,7 +142,8 @@ data class DateDetail(
     val ganzhiYear: String,
     val zodiac: String,
     val todayTerm: String,
-    val monthTerms: List<TermInfo>
+    val monthTerms: List<TermInfo>,
+    val extras: DayExtras
 )
 
 /**
@@ -110,8 +152,9 @@ data class DateDetail(
  */
 class CalendarGateway {
 
-    /** 回归年长度：格里高利历 400 年 97 闰的平均年长，用于"等效标准日数" */
-    private val tropicalYear = 365.2425
+    // V1.3：移除自定义"等效标准日数"折算因子。所有日数口径改由权威库直接给出：
+    //   公历日数 -> java.time 前置格里高利历 EpochDay
+    //   儒略日数 -> tyme4j JulianDay.getDay()
 
     // ------------------------------------------------------------------
     // 一、倒计时相关（0 点分隔）
@@ -308,7 +351,8 @@ class CalendarGateway {
             ganzhiYear = lunar.getYearSixtyCycle().getName(),
             zodiac = lunar.getYearSixtyCycle().getEarthBranch().getZodiac().getName(),
             todayTerm = solar.getTerm().getName(),
-            monthTerms = terms
+            monthTerms = terms,
+            extras = extrasOf(date)
         )
     }
 
@@ -332,40 +376,116 @@ class CalendarGateway {
     }
 
     // ------------------------------------------------------------------
-    // 六、日期推算 / 间隔（儒略日差 + 等效标准日数）
+    // 六、日期推算 / 间隔（V1.3：权威历元口径 + 常用信息增强）
     // ------------------------------------------------------------------
 
     /**
-     * 公历日数 + 等效标准日数（你确认的口径：儒略日差 ÷ 365.2425）。
-     * @param from 起始日
-     * @param to 结束日
+     * 儒略日数（JD）：tyme4j 的权威结果。
+     * 历元验证（verify/EpochProbe.java 实测）：
+     *   JulianDay.fromYmdHms(-4712, 1, 1, 12, 0, 0).getDay() == 0.0
+     *   即"公元前 4713 年 1 月 1 日 12:00"为 0 点，用户口径正确。
+     *   0:00 的结果为 x.5（因为 JD 从正午起算），例如 2026-12-18 为 2461392.5。
      */
-    fun gregorianDaysBetween(from: LocalDate, to: LocalDate): Long {
-        val a = SolarDay.fromYmd(from.year, from.monthValue, from.dayOfMonth).getJulianDay().getDay()
-        val b = SolarDay.fromYmd(to.year, to.monthValue, to.dayOfMonth).getJulianDay().getDay()
-        return Math.round(b - a)
+    fun julianDayOf(date: LocalDate): Double =
+        SolarDay.fromYmd(date.year, date.monthValue, date.dayOfMonth).getJulianDay().getDay()
+
+    /**
+     * 公历日数：以公元 1 年 1 月 1 日为起点（起点当日 = 0）。
+     * 【重要验证】不能用 tyme4j 的 JD 差来算这个口径：tyme4j 在 1582 年前采用儒略历，
+     * 实测 SolarDay.fromYmd(1,1,1).getJulianDay().getDay() == 1721423.5，
+     * 而前置格里高利历（ISO）的公元 1 年 1 月 1 日 JD = 1721425.5，两者相差 2 天。
+     * 因此改用 java.time 的 EpochDay（ISO 前置格里高利历，权威且无累积误差）：
+     *   LocalDate.of(1,1,1).toEpochDay() = -719162
+     *   公历日数 = date.toEpochDay() - (-719162)
+     */
+    fun gregorianDaysSinceYearOne(date: LocalDate): Long =
+        date.toEpochDay() - LocalDate.of(1, 1, 1).toEpochDay()
+
+    /** 两个公历日之间的整日差（前置格里高利历口径） */
+    fun gregorianDaysBetween(from: LocalDate, to: LocalDate): Long =
+        to.toEpochDay() - from.toEpochDay()
+
+    /**
+     * 下一节气（含精确交接时刻）。从本年"小寒"顺推 24 次；跨年时继续查下一年。
+     */
+    fun nextTermAfter(date: LocalDate): TermInfo? {
+        for (year in date.year..(date.year + 1)) {
+            val hit = termList(year).firstOrNull { it.exactTime.isAfter(date.atStartOfDay()) }
+            if (hit != null) return hit
+        }
+        return null
+    }
+
+    /** 区间内（含端点）的节气条目数，用于间隔计算增强信息 */
+    fun termsBetween(from: LocalDate, to: LocalDate): Int {
+        if (to.isBefore(from)) return 0
+        return (from.year..to.year).sumOf { year ->
+            termList(year).count { !it.solarDate.isBefore(from) && !it.solarDate.isAfter(to) }
+        }
+    }
+
+    /** 生成某日的常用信息（全部来自 tyme4j，不自行推算历法） */
+    fun extrasOf(date: LocalDate): DayExtras {
+        val sd = SolarDay.fromYmd(date.year, date.monthValue, date.dayOfMonth)
+        val ld = sd.getLunarDay()
+        fun safe(block: () -> String?): String? = runCatching(block).getOrNull()
+
+        val solarFestival = safe { sd.getFestival()?.getName() }
+        val legalHoliday = safe {
+            sd.getLegalHoliday()?.let { h ->
+                h.getName() + if (h.isWork()) "（班）" else "（休）"
+            }
+        }
+        // tyme4j 的 getIndexInYear() 实测为 0 起算（2026-12-18 返回 351），故 +1
+        val dayOfYear = runCatching { sd.getIndexInYear() + 1 }.getOrDefault(
+            java.time.temporal.ChronoUnit.DAYS.between(date.withDayOfYear(1), date).toInt() + 1
+        )
+        val yearDays = if (date.isLeapYear) 366 else 365
+        val next = nextTermAfter(date)
+
+        return DayExtras(
+            constellation = safe { sd.getConstellation().getName() } ?: "—",
+            solarFestival = solarFestival,
+            lunarFestival = safe { ld.getFestival()?.getName() },
+            legalHoliday = legalHoliday,
+            dayOfYear = dayOfYear,
+            daysLeftInYear = yearDays - dayOfYear,
+            phase = safe { sd.getPhase()?.getName() } ?: "—",
+            phenology = safe { sd.getPhenology()?.getName() } ?: "—",
+            seasonalNote = safe { sd.getNineDay()?.toString() ?: sd.getDogDay()?.toString() },
+            ganzhiDay = safe { sd.getSixtyCycleDay().getSixtyCycle().getName() } ?: "—",
+            twentyEightStar = safe { ld.getTwentyEightStar().getName() } ?: "—",
+            duty = safe { ld.getDuty().toString() } ?: "—",
+            nextTerm = next,
+            daysToNextTerm = next?.let {
+                java.time.temporal.ChronoUnit.DAYS.between(date, it.solarDate)
+            } ?: -1,
+            lunarMonthGanzhi = safe { ld.getMonthSixtyCycle().getName() } ?: "—",
+            lunarDayGanzhi = safe { ld.getSixtyCycle().getName() } ?: "—"
+        )
+    }
+
+    /** 倒计时卡片用的精简信息：周几 · 农历 · 节气 · 星座 */
+    fun briefOf(date: LocalDate): String {
+        val sd = SolarDay.fromYmd(date.year, date.monthValue, date.dayOfMonth)
+        val ld = sd.getLunarDay()
+        val lunar = if (ld.getMonth() < 0) {
+            "闰${-ld.getMonth()}月${ld.getDay()}"
+        } else {
+            "${ld.getMonth()}月${ld.getDay()}"
+        }
+        val constellation = runCatching { sd.getConstellation().getName() }.getOrDefault("")
+        return "周${sd.getWeek().getName()} · 农历$lunar · ${sd.getTerm().getName()} · ${constellation}座"
     }
 
     /**
-     * 等效标准日数（单位：天）。
-     * 口径说明：先把儒略日差折算成"回归年数"（天 / 365.2425），
-     * 再按 365 天的标准年折算回天数，因此结果单位为"天"：
-     *   等效标准日数 = 公历日数 × 365 ÷ 365.2425
-     * 这样既保留儒略日无累积误差的优点，又满足"日数以天为单位"的要求。
-     */
-    fun equivalentStandardDays(gregorianDays: Long): Double =
-        gregorianDays * 365.0 / tropicalYear
-
-    /**
-     * 日期推算：起始日 + 天数偏移 -> 完整结果（阳历/阴历/星期/两种日数）。
-     * @param start 起始日
-     * @param offsetDays 天数偏移（可正可负）
+     * 日期推算：起始日 + 天数偏移 -> 完整结果。
+     * 偏移默认 0 时，起始日与结果日相同（公历日数仍显示自公元 1 年 1 月 1 日起的绝对值）。
      */
     fun computeFrom(start: LocalDate, offsetDays: Long): ComputeResult {
         val target = start.plusDays(offsetDays)
         val sd = SolarDay.fromYmd(target.year, target.monthValue, target.dayOfMonth)
         val ld = sd.getLunarDay()
-        val days = gregorianDaysBetween(start, target)
         // 农历数字纪年：tyme4j 的闰月用负数表示（如 -6 = 闰六月）
         val numeric = if (ld.getMonth() < 0) {
             "农历 ${ld.getYear()}年闰${-ld.getMonth()}月${ld.getDay()}日"
@@ -378,27 +498,22 @@ class CalendarGateway {
             lunarNumeric = numeric,
             ganzhiYear = ld.getYearSixtyCycle().getName(),
             weekName = sd.getWeek().getName(),
-            gregorianDays = days,
-            equivalentStandardDays = equivalentStandardDays(days)
+            gregorianDays = gregorianDaysSinceYearOne(target),
+            julianDay = julianDayOf(target),
+            extras = extrasOf(target)
         )
     }
 
     /**
-     * 间隔拆分：把两个日期的差，拆成"X年Y月Z天 / Y月Z天 / Z天"三种粒度。
-     *
-     * 算法说明：
-     *   先算出整年数（逐年后退直到不超过起始日），再算整月数，剩余为天。
-     *   这种"日历月/年"拆分比单纯除以 365 更符合人类直觉。
-     *
-     * @return Triple(年月日描述, 月日描述, 总天数)
+     * 间隔拆分：把两个日期的差，拆成"X年Y月Z天 / Y月Z天 / Z天"，并补充周数、节气数。
+     * 算法：逐整年后退、逐整月后退，剩余为天；比单纯除以 365 更符合人类直觉。
      */
-    fun intervalBreakdown(from: LocalDate, to: LocalDate): Triple<String, String, Long> {
+    fun intervalBreakdown(from: LocalDate, to: LocalDate): IntervalResult {
         var y = from.year
         var m = from.monthValue
         var d = from.dayOfMonth
         val totalDays = gregorianDaysBetween(from, to)
 
-        // 1) 累加整年
         var years = 0
         while (true) {
             val next = safePlus(y + 1, m, d) ?: break
@@ -406,7 +521,6 @@ class CalendarGateway {
             y += 1
             years++
         }
-        // 2) 累加整月
         var months = 0
         while (true) {
             val next = safePlus(y, m + 1, d) ?: break
@@ -414,13 +528,19 @@ class CalendarGateway {
             if (m == 12) { m = 1; y++ } else m++
             months++
         }
-        // 3) 剩余天数
         val anchor = safePlus(y, m, d) ?: from
         val days = Math.max(0, java.time.temporal.ChronoUnit.DAYS.between(anchor, to))
 
-        val ym = "${years}年${months}月${days}天"
-        val md = "${years * 12 + months}月${days}天"
-        return Triple(ym, md, totalDays)
+        return IntervalResult(
+            yearsMonthsDays = "${years}年${months}月${days}天",
+            monthsDays = "${years * 12 + months}月${days}天",
+            totalDays = totalDays,
+            wholeWeeks = Math.floorDiv(totalDays, 7L),
+            remainderDays = Math.floorMod(totalDays, 7L),
+            termCount = termsBetween(from, to),
+            fromExtras = extrasOf(from),
+            toExtras = extrasOf(to)
+        )
     }
 
     /** 工具：安全地构造 LocalDate，月份溢出返回 null（避免 1月32日异常） */

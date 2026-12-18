@@ -54,6 +54,7 @@ fun CountdownRoute(gateway: CalendarGateway, repo: EventRepository, settingsFlow
         CountdownContent(
             state = state,
             vm = vm,
+            gateway = gateway,
             onAdd = { editorTarget = null; showEditor = true },
             onEdit = { editorTarget = it; showEditor = true },
             onDelete = { pendingDelete = it },
@@ -95,6 +96,7 @@ fun CountdownRoute(gateway: CalendarGateway, repo: EventRepository, settingsFlow
 private fun CountdownContent(
     state: CountdownUiState,
     vm: CountdownViewModel,
+    gateway: CalendarGateway,
     onAdd: () -> Unit,
     onEdit: (CountdownEvent) -> Unit,
     onDelete: (CountdownEvent) -> Unit,
@@ -151,6 +153,7 @@ private fun CountdownContent(
             EventCard(
                 model = model,
                 vm = vm,
+                gateway = gateway,
                 onEdit = { onEdit(model.event) },
                 onDelete = { onDelete(model.event) },
                 onCopy = { onCopy(model) }
@@ -172,13 +175,34 @@ private fun CountdownContent(
 private fun EventCard(
     model: EventUiModel,
     vm: CountdownViewModel,
+    gateway: CalendarGateway,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
     onCopy: () -> Unit
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
-    val cardColor = runCatching { Color(android.graphics.Color.parseColor(model.event.colorHex)) }
+    val baseColor = runCatching { Color(android.graphics.Color.parseColor(model.event.colorHex)) }
         .getOrDefault(MaterialTheme.colorScheme.primary)
+
+    // V1.3 需求1：已过期事件整体使用浅色/低对比度，和未过期事件明显区分。
+    val expired = model.daysLeft < 0
+    val accent = if (expired) baseColor.copy(alpha = 0.30f) else baseColor
+    val container = if (expired) {
+        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
+    } else {
+        baseColor.copy(alpha = 0.08f)
+    }
+    val primaryText = if (expired) {
+        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.42f)
+    } else {
+        MaterialTheme.colorScheme.onSurface
+    }
+    val secondaryText = if (expired) {
+        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.40f)
+    } else {
+        MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    val brief = remember(model.resolvedDate) { gateway.briefOf(model.resolvedDate) }
 
     Box(Modifier.fillMaxWidth().wrapContentSize(Alignment.TopStart)) {
         Card(
@@ -192,7 +216,7 @@ private fun EventCard(
                     )
                 },
             shape = RoundedCornerShape(16.dp),
-            colors = CardDefaults.cardColors(containerColor = cardColor.copy(alpha = 0.08f))
+            colors = CardDefaults.cardColors(containerColor = container)
         ) {
             Row(
                 Modifier.fillMaxWidth().padding(16.dp),
@@ -200,12 +224,30 @@ private fun EventCard(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Column(Modifier.weight(1f)) {
-                    Text(model.event.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            model.event.title,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Medium,
+                            color = primaryText
+                        )
+                        if (expired) {
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                "已过期",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = secondaryText
+                            )
+                        }
+                    }
                     Text("${model.resolvedDate} ${model.event.targetTime}",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        color = secondaryText)
+                    // V1.3 需求4：卡片直接显示星期/农历/节气/星座，便于快速判断
+                    Text(brief, style = MaterialTheme.typography.bodySmall, color = secondaryText)
                     if (model.event.note.isNotBlank()) {
-                        Text(model.event.note, style = MaterialTheme.typography.bodySmall)
+                        Text(model.event.note, style = MaterialTheme.typography.bodySmall,
+                            color = secondaryText)
                     }
                 }
                 Column(horizontalAlignment = Alignment.End) {
@@ -217,10 +259,10 @@ private fun EventCard(
                         },
                         style = MaterialTheme.typography.displaySmall,
                         fontWeight = FontWeight.Bold,
-                        color = cardColor
+                        color = accent
                     )
                     Text(vm.formatDays(model.daysLeft), style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        color = secondaryText)
                 }
             }
         }

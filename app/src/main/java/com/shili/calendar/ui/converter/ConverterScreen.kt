@@ -25,6 +25,7 @@ import androidx.compose.ui.unit.dp
 import com.shili.calendar.core.CalendarGateway
 import com.shili.calendar.core.DateDetail
 import com.shili.calendar.core.ZodiacResult
+import com.shili.calendar.ui.common.DateInfoSection
 import com.shili.calendar.util.DatePickerField
 import com.shili.calendar.util.rememberCopyText
 import java.time.LocalDate
@@ -276,6 +277,10 @@ private fun DetailCard(
                     DetailRow(t.name, value, copy)
                 }
             }
+
+            // V1.3 需求4：补充星座/节日/年内位置/月相/下一节气倒计时等常用信息
+            DateInfoSection(detail.extras, copy)
+
             Text("点击任意结果行即可复制", style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 8.dp))
@@ -295,6 +300,17 @@ private fun detailText(d: DateDetail): String = buildString {
     d.monthTerms.forEach {
         appendLine("${it.name}：${it.solarDate} ${it.exactTime}")
     }
+    val e = d.extras
+    appendLine("星座：${e.constellation}座")
+    e.solarFestival?.let { appendLine("公历节日：$it") }
+    e.lunarFestival?.let { appendLine("农历节日：$it") }
+    e.legalHoliday?.let { appendLine("法定假日：$it") }
+    appendLine("年内位置：第 ${e.dayOfYear} 天 / 剩 ${e.daysLeftInYear} 天")
+    appendLine("月相：${e.phase}")
+    appendLine("物候：${e.phenology}")
+    e.seasonalNote?.let { appendLine("时令：$it") }
+    appendLine("干支日：${e.ganzhiDay}（月 ${e.lunarMonthGanzhi}）")
+    e.nextTerm?.let { appendLine("下一节气：${it.name} ${it.solarDate} ${it.exactTime}") }
 }
 
 @Composable

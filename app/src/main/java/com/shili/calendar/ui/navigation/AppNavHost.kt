@@ -18,6 +18,8 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -26,6 +28,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.shili.calendar.ShiLiApp
+import com.shili.calendar.data.settings.AppSettings
 import com.shili.calendar.ui.compute.DateComputeScreen
 import com.shili.calendar.ui.converter.ConverterScreen
 import com.shili.calendar.ui.countdown.CountdownRoute
@@ -51,11 +54,14 @@ fun AppNavHost(app: ShiLiApp) {
     val navController = rememberNavController()
     val container = app.container
     val currentRoute = navController.currentBackStackEntryAsState().value?.destination?.route
+    val settings by container.settingsDataStore.settings.collectAsState(initial = AppSettings())
+    // V1.3 需求2：字幕页开启真全屏时，隐藏本程序自己的底部导航栏并去掉内容区边距
+    val marqueeFullscreen = currentRoute == "marquee" && settings.marqueeFullscreen
 
     Scaffold(
         bottomBar = {
             // 全屏字幕页与帮助/关于页隐藏底部导航栏
-            if (currentRoute != "marquee_full" && currentRoute != "help" && currentRoute != "about") {
+            if (!marqueeFullscreen && currentRoute != "help" && currentRoute != "about") {
                 NavigationBar {
                     navItems.forEach { item ->
                         NavigationBarItem(
@@ -78,7 +84,7 @@ fun AppNavHost(app: ShiLiApp) {
         NavHost(
             navController = navController,
             startDestination = "countdown",
-            modifier = Modifier.padding(padding)
+            modifier = if (marqueeFullscreen) Modifier else Modifier.padding(padding)
         ) {
             composable("countdown") {
                 CountdownRoute(
@@ -95,7 +101,8 @@ fun AppNavHost(app: ShiLiApp) {
             composable("marquee") {
                 MarqueeTickerScreen(
                     settingsFlow = container.settingsDataStore.settings,
-                    store = container.settingsDataStore
+                    store = container.settingsDataStore,
+                    onBack = { navController.popBackStack() }
                 )
             }
             composable("settings") {

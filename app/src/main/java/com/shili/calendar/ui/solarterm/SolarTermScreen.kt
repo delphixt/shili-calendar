@@ -61,22 +61,42 @@ fun SolarTermScreen(gateway: CalendarGateway) {
                 modifier = Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
             Button(onClick = { year++ }) { Text("下一年") }
         }
-        val todayTerm = gateway.termOf(gateway.today())
+        val today = gateway.today()
+        val todayTerm = gateway.termOf(today)
         Text("今日节气：$todayTerm", style = MaterialTheme.typography.bodyLarge,
-            color = termColor(todayTerm), modifier = Modifier.padding(vertical = 8.dp))
+            color = termColor(todayTerm), modifier = Modifier.padding(vertical = 4.dp))
+
+        // V1.3 需求4：下一节气倒计时（含精确交接时刻）
+        val next = remember(today) { gateway.nextTermAfter(today) }
+        next?.let { t ->
+            val left = java.time.temporal.ChronoUnit.DAYS.between(today, t.solarDate)
+            Text(
+                "距下一节气：${t.name} · ${t.solarDate} " +
+                    "${t.exactTime.hour.toString().padStart(2, '0')}:${t.exactTime.minute.toString().padStart(2, '0')}" +
+                    " · 还有 $left 天",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.padding(bottom = 4.dp)
+            )
+        }
         Text("长按条目可复制", style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
 
         LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            items(terms, key = { "${it.name}-${it.solarDate}" }) { term ->
-                TermRow(term, copy)
+            items(terms.indices, key = { "${terms[it].name}-${terms[it].solarDate}" }) { i ->
+                TermRow(terms[i], terms.getOrNull(i + 1)?.solarDate, gateway, copy)
             }
         }
     }
 }
 
 @Composable
-private fun TermRow(term: TermInfo, copy: (String, String) -> Unit) {
+private fun TermRow(
+    term: TermInfo,
+    nextDate: java.time.LocalDate?,
+    gateway: CalendarGateway,
+    copy: (String, String) -> Unit
+) {
     var menuExpanded by remember { mutableStateOf(false) }
     val accent = termColor(term.name)
     Box(Modifier.fillMaxWidth().wrapContentSize(Alignment.TopStart)) {
@@ -102,6 +122,19 @@ private fun TermRow(term: TermInfo, copy: (String, String) -> Unit) {
                     Text("交接：${term.exactTime}", style = MaterialTheme.typography.bodyMedium)
                     Text("公历：${term.solarDate}", style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    val duration = nextDate?.let {
+                        java.time.temporal.ChronoUnit.DAYS.between(term.solarDate, it)
+                    }
+                    Text(
+                        if (duration != null) "本节气持续：$duration 天" else "本节气持续：见下一年",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        "儒略日数（起点：公元前4713年1月1日12:00）：${gateway.julianDayOf(term.solarDate)}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
                 AssistChip(
                     onClick = {},
@@ -117,7 +150,10 @@ private fun TermRow(term: TermInfo, copy: (String, String) -> Unit) {
                 leadingIcon = { Icon(Icons.Filled.ContentCopy, null) },
                 onClick = {
                     menuExpanded = false
-                    copy("节气：${term.name}", "${term.name}｜交接：${term.exactTime}｜公历：${term.solarDate}")
+                    copy(
+                        "节气：${term.name}",
+                        "${term.name}｜交接：${term.exactTime}｜公历：${term.solarDate}｜儒略日数：${gateway.julianDayOf(term.solarDate)}"
+                    )
                 }
             )
         }

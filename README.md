@@ -1,22 +1,35 @@
 # 时历 ShiLi
 
 > 日期倒计时 + 中国历法工具箱（Android / Kotlin / Jetpack Compose）
+> 当前版本：**V1.3.0（versionCode 4）**
 
 ## 功能
 
-- 日期倒计时：自定义 + 内置预设（高考、春节、元旦、元宵、端午、中秋），显示剩余天数，0 点为分隔点
-- 节气查询：24 节气列表 + 精确到秒的交接时刻
-- 日期推算：阳历/阴历/星期/公历日数/等效标准日数（儒略日差 ÷ 365.2425）
-- 天数计算 / 间隔计算：年月日 / 月日 / 日 三种粒度
-- 农历阳历互查、生肖年龄互查（生肖按农历正月初一分界）
-- 流光字幕 Marquee Ticker：LED 风格全屏滚动字幕
-- 配置持久化 + 手势快捷键自定义（DataStore）
+- **日期倒计时**：自定义 + 节日/节气模板；按日期/剩余/名称/创建排序；长按复制、编辑、删除；已过期事件浅色淡化显示。
+- **节气查询**：24 节气 + 精确交接时刻、下一节气倒计时、儒略日数。
+- **日期推算**：起始日 + 偏移（默认 0）→ 阳历/农历/干支/星期/公历日数/儒略日数，并附常用历法信息。
+- **天数 / 间隔计算**：年月日 / 月日 / 总天数 / 周数 / 期间节气数；起止日各自带历法详情。
+- **农历阳历互查、生肖年龄互查**：含星期、闰月、月相、节日、节气倒计时等增强信息。
+- **流光字幕 Marquee Ticker**：LED 风格滚动字幕；文字位置（上/中/下）、速度、字体、渐变主题、10 种特效、点击隐藏控件、真全屏。
+- **配置持久化**：主题、默认排序、显示过期、字幕参数均存入 DataStore。
+
+## 日数口径（V1.3 起）
+
+| 名称 | 起点 / 历元 | 权威来源 |
+|---|---|---|
+| 公历日数 | 公元 1 年 1 月 1 日（起点当日 = 0） | `java.time` 前置格里高利历 `toEpochDay()` |
+| 儒略日数 JD | 公元前 4713 年 1 月 1 日 12:00（起点 = 0.0） | tyme4j `JulianDay.getDay()` |
+
+注意：tyme4j 在 1582 年前采用儒略历，`SolarDay.fromYmd(1,1,1)` 的 JD 为 1721423.5，
+与前置格里高利历的 1721425.5 相差 2 天，因此**公历日数不能直接用 JD 差**。
+验证探针见 `verify/EpochProbe.java` 与 `docs/10-V1.3更新说明.md`。
 
 ## 技术栈
 
-Kotlin 2.2.21 · Jetpack Compose BOM 2026.12.00 · Material 3 · Room 2.8.5 · DataStore 1.3.0 · Navigation 2.10.2 · **tyme4j 1.5.5**（历法内核）
+Kotlin 2.2.21 · Jetpack Compose BOM 2026.06.01 · Material 3 · Room 2.8.5 · DataStore 1.3.0 ·
+Navigation 2.9.8 · AGP 8.13.2 · **tyme4j 1.5.5**（历法内核）。
 
-历法计算全部委托给维护中的 tyme4j，不自研算法，避免累积误差。
+历法计算全部委托给维护中的 tyme4j / java.time，不自研算法，避免累积误差。
 
 ## 目录结构
 
@@ -24,19 +37,15 @@ Kotlin 2.2.21 · Jetpack Compose BOM 2026.12.00 · Material 3 · Room 2.8.5 · D
 shili/
 ├── app/src/main/java/com/shili/calendar/
 │   ├── core/CalendarGateway.kt        # 历法网关（唯一封装 tyme4j）
-│   ├── data/{db,settings,repository,di}/  # 数据层
-│   ├── domain/                        # （业务逻辑在 ui 各 ViewModel 与 Gateway 中）
-│   ├── ui/{countdown,editor,solarterm,compute,interval,converter,marquee,settings,navigation,theme}/
-│   └── util/ViewModelFactories.kt
-├── docs/                              # 需求/方案/步骤/打包文档
-├── verify/                            # JVM 实测探针（Java 源码 + 运行记录）
+│   ├── data/{db,settings,repository,di}/
+│   ├── ui/{common,countdown,editor,solarterm,compute,interval,converter,marquee,settings,navigation,theme}/
+│   └── util/{FestivalTemplates,MarqueeThemes,SystemFonts,...}.kt
+├── docs/                              # 需求/方案/步骤/打包/更新说明/提示词归档
+├── verify/                            # JVM 实测探针
 └── gradle/libs.versions.toml          # 版本单一真相源
 ```
 
-## 快速开始
+## 构建
 
-用 Android Studio 打开本目录 → Gradle Sync → Run。详见 `docs/04-打包与验证指南.md`。
-
-## 实测验证
-
-`verify/` 目录含真实运行过的探针（ApiProbe / TermProbe / InheritProbe / AlgorithmTest），核心算法口径全部 PASS，详见 `docs/04-打包与验证指南.md` 第 0 节。
+本机无需 Android Studio / SDK / Gradle：推送到 GitHub 后由 `.github/workflows/build-apk.yml` 云端构建，
+APK 在 Actions 产物区 `shili-debug-apk`。详见 `docs/05-云端打包操作指引.md`。

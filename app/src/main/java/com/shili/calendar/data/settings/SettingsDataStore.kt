@@ -17,6 +17,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.shili.calendar.util.MarqueeTheme
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
@@ -36,6 +37,11 @@ object SettingsKeys {
     val MARQUEE_EFFECT = stringPreferencesKey("marquee_effect")     // NORMAL/GLOW/SHADOW/BLINK/BOLD
     val MARQUEE_FULLSCREEN = booleanPreferencesKey("marquee_fullscreen")
     val MARQUEE_GAP = intPreferencesKey("marquee_gap")              // 两遍文字间隔（全角空格数）
+    // V1.3 新增：位置 / 主题 / 渐变色终点
+    val MARQUEE_POSITION = stringPreferencesKey("marquee_position") // TOP / CENTER / BOTTOM
+    val MARQUEE_THEME = stringPreferencesKey("marquee_theme")       // 预置主题 ID，空=自定义
+    val MARQUEE_COLOR_END = stringPreferencesKey("marquee_color_end")
+    val MARQUEE_BG_COLOR_END = stringPreferencesKey("marquee_bg_color_end")
 
     // 旧版快捷键键：保留以兼容历史配置，UI 已移除
     val SHORTCUT_DOUBLE_TAP = stringPreferencesKey("shortcut_double_tap")
@@ -58,6 +64,10 @@ data class AppSettings(
     val marqueeEffect: String = "NORMAL",
     val marqueeFullscreen: Boolean = false,
     val marqueeGap: Int = 4,
+    val marqueePosition: String = "CENTER",       // V1.3：文字垂直位置
+    val marqueeTheme: String = "",                // V1.3：当前预置主题 ID
+    val marqueeColorEnd: String = "",             // V1.3：文字渐变终点（空=纯色）
+    val marqueeBgColorEnd: String = "",           // V1.3：背景渐变终点（空=纯色）
     // 兼容旧配置的保留字段（不参与 UI）
     val shortcutDoubleTap: String = "ADD_EVENT",
     val shortcutLongPress: String = "OPEN_MARQUEE",
@@ -82,6 +92,10 @@ class SettingsDataStore(private val context: Context) {
             marqueeEffect = prefs[SettingsKeys.MARQUEE_EFFECT] ?: "NORMAL",
             marqueeFullscreen = prefs[SettingsKeys.MARQUEE_FULLSCREEN] ?: false,
             marqueeGap = prefs[SettingsKeys.MARQUEE_GAP] ?: 4,
+            marqueePosition = prefs[SettingsKeys.MARQUEE_POSITION] ?: "CENTER",
+            marqueeTheme = prefs[SettingsKeys.MARQUEE_THEME] ?: "",
+            marqueeColorEnd = prefs[SettingsKeys.MARQUEE_COLOR_END] ?: "",
+            marqueeBgColorEnd = prefs[SettingsKeys.MARQUEE_BG_COLOR_END] ?: "",
             shortcutDoubleTap = prefs[SettingsKeys.SHORTCUT_DOUBLE_TAP] ?: "ADD_EVENT",
             shortcutLongPress = prefs[SettingsKeys.SHORTCUT_LONG_PRESS] ?: "OPEN_MARQUEE",
             shortcutSwipeDown = prefs[SettingsKeys.SHORTCUT_SWIPE_DOWN] ?: "REFRESH"
@@ -105,4 +119,28 @@ class SettingsDataStore(private val context: Context) {
     suspend fun setMarqueeEffect(v: String) = set(SettingsKeys.MARQUEE_EFFECT, v)
     suspend fun setMarqueeFullscreen(v: Boolean) = set(SettingsKeys.MARQUEE_FULLSCREEN, v)
     suspend fun setMarqueeGap(v: Int) = set(SettingsKeys.MARQUEE_GAP, v)
+    suspend fun setMarqueePosition(v: String) = set(SettingsKeys.MARQUEE_POSITION, v)
+    suspend fun setMarqueeTheme(v: String) = set(SettingsKeys.MARQUEE_THEME, v)
+    suspend fun setMarqueeColorEnd(v: String) = set(SettingsKeys.MARQUEE_COLOR_END, v)
+    suspend fun setMarqueeBgColorEnd(v: String) = set(SettingsKeys.MARQUEE_BG_COLOR_END, v)
+
+    /**
+     * 一次事务写入整套主题，避免多次 edit 造成中间态闪烁。
+     * @param fontPath 由 UI 层解析出的系统字体路径（空=系统默认），不在这里扫描磁盘。
+     */
+    suspend fun applyMarqueeTheme(theme: MarqueeTheme, fontPath: String) {
+        context.appDataStore.edit { prefs ->
+            prefs[SettingsKeys.MARQUEE_THEME] = theme.id
+            prefs[SettingsKeys.MARQUEE_COLOR] = theme.textColor
+            prefs[SettingsKeys.MARQUEE_COLOR_END] = theme.textColorEnd
+            prefs[SettingsKeys.MARQUEE_BG_COLOR] = theme.bgColor
+            prefs[SettingsKeys.MARQUEE_BG_COLOR_END] = theme.bgColorEnd
+            prefs[SettingsKeys.MARQUEE_FONT_PATH] = fontPath
+            prefs[SettingsKeys.MARQUEE_EFFECT] = theme.effect
+            prefs[SettingsKeys.MARQUEE_POSITION] = theme.position
+            prefs[SettingsKeys.MARQUEE_SPEED] = theme.speed
+            prefs[SettingsKeys.MARQUEE_FONT_SIZE] = theme.fontSize
+            prefs[SettingsKeys.MARQUEE_GAP] = theme.gap
+        }
+    }
 }
