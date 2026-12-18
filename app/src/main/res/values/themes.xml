@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 系统级主题：仅作为 Compose 承载 Activity 的底层主题，真正的配色在 Compose Theme.kt 中 -->
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <style name="Theme.ShiLi" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:windowLightStatusBar" tools:targetApi="m">true</item>
+    </style>
+</resources>

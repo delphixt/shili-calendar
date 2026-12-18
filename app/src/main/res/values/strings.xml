@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">时历</string>
+    <string name="nav_countdown">倒计时</string>
+    <string name="nav_solar_term">节气</string>
+    <string name="nav_compute">推算</string>
+    <string name="nav_interval">间隔</string>
+    <string name="nav_converter">互查</string>
+    <string name="nav_marquee">字幕</string>
+    <string name="nav_settings">设置</string>
+    <string name="days_left">剩余</string>
+    <string name="days_unit">天</string>
+    <string name="add_event">添加日期</string>
+</resources>

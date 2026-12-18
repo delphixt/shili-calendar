@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  AndroidManifest.xml —— App 的"身份证 + 说明书"
+  作用：向系统声明包名、权限、组件（Activity）、最低 SDK 等。
+  教学注释：Compose 工程只有一个 MainActivity，所有界面都在这个 Activity 里用 Compose 切换。
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- 权限清单：本 App 只需要网络（预留节假日在线更新），无相机/定位/通讯录等敏感权限 -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
+    <application
+        android:name=".ShiLiApp"
+        android:allowBackup="true"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.ShiLi"
+        android:enableOnBackInvokedCallback="true">
+
+        <!-- 唯一 Activity： Compose 的单 Activity 架构 -->
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:label="@string/app_name"
+            android:theme="@style/Theme.ShiLi"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>
