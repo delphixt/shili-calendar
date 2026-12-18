@@ -35,8 +35,9 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
-    kotlinOptions {
-        jvmTarget = "17"
+    // Kotlin 2.2 起旧 kotlinOptions.jvmTarget 已被提升为错误，改用 compilerOptions DSL
+    compilerOptions {
+        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
     }
 
     buildFeatures {
@@ -58,7 +59,8 @@ dependencies {
     implementation(libs.androidx.navigation.compose)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.androidx.lifecycle.runtime.compose)
-    implementation(libs.androidx.coroutines.android)
+    // 注意：版本目录里的别名是 kotlinx-coroutines-android，生成访问器为 libs.kotlinx.coroutines.android
+    implementation(libs.kotlinx.coroutines.android)
     implementation(libs.androidx.core.ktx)
 
     // —— Room（数据库）——
