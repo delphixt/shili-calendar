@@ -26,7 +26,7 @@ import com.shili.calendar.core.DayExtras
 /**
  * @param extras 常用信息数据（由 CalendarGateway.extrasOf 生成）
  * @param copy 点击行后的复制回调
- * @param gregorianDays 公历日数绝对值（自公元 1 年 1 月 1 日起）；null 则不显示该行
+ * @param gregorianDays 阳历日数绝对值（自公元 1 年 1 月 1 日起）；null 则不显示该行
  * @param julianDay 儒略日数；null 则不显示该行
  */
 @Composable
@@ -45,7 +45,7 @@ fun DateInfoSection(
         )
 
         InfoRow("星座", "${extras.constellation}座", copy)
-        extras.solarFestival?.let { InfoRow("公历节日", it, copy) }
+        extras.solarFestival?.let { InfoRow("阳历节日", it, copy) }
         extras.lunarFestival?.let { InfoRow("农历节日", it, copy) }
         extras.legalHoliday?.let { InfoRow("法定假日", it, copy) }
         InfoRow("年内位置", "第 ${extras.dayOfYear} 天 · 距年末 ${extras.daysLeftInYear} 天", copy)
@@ -67,14 +67,14 @@ fun DateInfoSection(
         }
 
         if (gregorianDays != null) {
-            InfoRow("公历日数（起点：公元1年1月1日）", "$gregorianDays 天", copy)
+            InfoRow("阳历日数（起点：公元1年1月1日）", "$gregorianDays 天", copy)
         }
         if (julianDay != null) {
             InfoRow("儒略日数（起点：公元前4713年1月1日12:00）", "$julianDay", copy)
         }
 
         Text(
-            "口径说明：公历日数由 java.time 前置格里高利历 EpochDay 给出；儒略日数由 tyme4j JulianDay.getDay() 给出（0:00 为 .5）。",
+            "口径说明：阳历日数由 java.time 前置格里高利历 EpochDay 给出；儒略日数由 tyme4j JulianDay.getDay() 给出（0:00 为 .5）。",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(top = 6.dp)

@@ -58,11 +58,11 @@ fun IntervalScreen(gateway: CalendarGateway) {
                     ResultRow("相隔整周", "${r.wholeWeeks} 周余 ${r.remainderDays} 天", copy)
                     ResultRow("期间节气数", "${r.termCount} 个", copy)
                     ResultRow(
-                        "起始日公历日数（起点：公元1年1月1日）",
+                        "起始日阳历日数（起点：公元1年1月1日）",
                         "${gateway.gregorianDaysSinceYearOne(from)} 天", copy
                     )
                     ResultRow(
-                        "结束日公历日数（起点：公元1年1月1日）",
+                        "结束日阳历日数（起点：公元1年1月1日）",
                         "${gateway.gregorianDaysSinceYearOne(to)} 天", copy
                     )
                     ResultRow(
@@ -99,8 +99,8 @@ private fun allResultText(r: IntervalResult, from: java.time.LocalDate, to: java
         appendLine("总天数：${r.totalDays} 天")
         appendLine("相隔整周：${r.wholeWeeks} 周余 ${r.remainderDays} 天")
         appendLine("期间节气数：${r.termCount} 个")
-        appendLine("起始日公历日数（起点：公元1年1月1日）：${g.gregorianDaysSinceYearOne(from)} 天")
-        appendLine("结束日公历日数（起点：公元1年1月1日）：${g.gregorianDaysSinceYearOne(to)} 天")
+        appendLine("起始日阳历日数（起点：公元1年1月1日）：${g.gregorianDaysSinceYearOne(from)} 天")
+        appendLine("结束日阳历日数（起点：公元1年1月1日）：${g.gregorianDaysSinceYearOne(to)} 天")
         appendLine("起始日儒略日数（起点：公元前4713年1月1日12:00）：${g.julianDayOf(from)}")
         appendLine("结束日儒略日数（起点：公元前4713年1月1日12:00）：${g.julianDayOf(to)}")
     }

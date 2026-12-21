@@ -25,23 +25,29 @@ fun HelpScreen(onBack: () -> Unit) {
     }) { pad ->
         Column(Modifier.padding(pad).padding(16.dp).verticalScroll(rememberScrollState())) {
             HelpSection("倒计时", listOf(
-                "以每天 0:00 为分隔点显示剩余天数；可新增公历/农历日期事件。",
+                "以每天 0:00 为分隔点显示剩余天数；可新增阳历/农历日期事件。",
                 "支持按日期、剩余天数、名称、创建顺序等多种排序。",
                 "长按任意倒计时卡片可弹出菜单，进行编辑或删除。"
             ))
             HelpSection("节气", listOf(
-                "展示公历年的 24 节气及精确交接时刻（精确到秒）。",
-                "历法内核使用 tyme4j，算法源自寿星天文历，避免自行计算累积误差。"
+                "展示阳历年的 24 节气及精确交接时刻（精确到秒）。",
+                "历法内核使用 tyme4j，算法源自寿星天文历，避免自行计算累积误差。",
+                "点击顶部中间的年份可输入任意年份查询；双击该年份可一键返回今年。"
             ))
             HelpSection("互查工具", listOf(
                 "农历↔阳历互查结果含星期、农历月天数、闰月、干支纪年、生肖、当日节气、本月节气及交接时刻。",
-                "生肖年龄可分别按出生公历日期或农历日期查询，年份范围 1900-2050。",
+                "生肖年龄可分别按出生阳历日期或农历日期查询，年份范围 1900-2050；结果同时给出对应的阳历与农历日期。",
                 "生肖分界标准：农历正月初一（民俗标准）。",
-                "等效标准日数 = 公历日数（儒略日差）÷ 365.2425。"
+                "在小工具页右滑可返回工具主界面；点击底部"工具"也可返回。"
             ))
             HelpSection("流光字幕", listOf(
                 "滚动字幕的所有设置都在字幕页右上角齿轮中：速度、字体、字号、文字/背景颜色、特效、真全屏、两遍间隔。",
+                "预置主题会按当前使用的主题/特效自动定位，无需手动滑动查找。",
                 "真全屏覆盖刘海、状态栏和导航栏；从屏幕边缘滑入可临时显示系统栏。"
+            ))
+            HelpSection("翻页手势", listOf(
+                "在倒计时、节气、工具、字幕、设置等主界面左右滑动，可切换相邻卡片。",
+                "在工具内的小工具页（日期推算/间隔/互查）右滑，返回工具主界面。"
             ))
             HelpSection("主题", listOf(
                 "在设置页切换跟随系统/浅色/深色，切换后立即生效并持久保存。"
@@ -72,7 +78,7 @@ fun AboutScreen(onBack: () -> Unit) {
     }) { pad ->
         Column(Modifier.padding(pad).padding(16.dp).verticalScroll(rememberScrollState())) {
             Text("时历 · ShiLi Calendar", style = MaterialTheme.typography.headlineMedium)
-            Text("版本 1.2.0（排序、复制、字幕 BUG 修复与模板校验）", style = MaterialTheme.typography.bodyMedium,
+            Text("版本 1.4.0（渐变特效、生肖互查增强、卡片滑动翻页、节气年份交互）", style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
             Spacer(Modifier.height(16.dp))
             Text("寓意「历历在目、历法在掌」，集倒计时、节气查询、农历阳历互查、日期推算、流光字幕于一体。",

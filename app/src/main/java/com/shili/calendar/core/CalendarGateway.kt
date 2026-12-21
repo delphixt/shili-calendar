@@ -48,7 +48,7 @@ data class TermInfo(
  * 日期推算结果数据类（V1.3：去掉等效标准日数，改为权威历元日数）
  * @param solarDate 推算后的公历日期
  * @param lunarText 推算后的农历文字（如"农历丙午年十一月初十"）
- * @param lunarNumeric 阴历数字纪年（如"农历 2026年11月10日"）
+ * @param lunarNumeric 农历数字纪年（如"农历 2026年11月10日"）
  * @param ganzhiYear 干支纪年（如"丙午"）
  * @param weekName 星期（如"五"）
  * @param gregorianDays 公历日数：该日距公元 1 年 1 月 1 日的整日数（起点当日=0），
@@ -110,13 +110,17 @@ data class IntervalResult(
  * @param zodiac 生肖名（如"马"）
  * @param ganzhiYear 干支年（如"丙午"）
  * @param nominalAge 虚岁（农历年差 +1）
- * @param exactAge 周岁（公历年差，生日未到减1）
+ * @param exactAge 周岁（阳历年差，生日未到减1）
+ * @param birthSolar 对应的阳历出生日期文本（V1.4 需求2：农历查生肖也给出阳历）
+ * @param birthLunarText 对应的农历出生日期文本（V1.4 需求2：阳历查生肖也给出农历）
  */
 data class ZodiacResult(
     val zodiac: String,
     val ganzhiYear: String,
     val nominalAge: Int,
-    val exactAge: Int
+    val exactAge: Int,
+    val birthSolar: String,
+    val birthLunarText: String
 )
 
 /**
@@ -269,13 +273,16 @@ class CalendarGateway {
         val lunarToday = SolarDay.fromYmd(today.year, today.monthValue, today.dayOfMonth).getLunarDay()
         val nominal = lunarToday.getYear() - lunarBirth.getYear() + 1
 
-        // 周岁：公历年差，今年生日未到则减 1
+        // 周岁：阳历年差，今年生日未到则减 1
         var exact = today.year - birth.year
         if (today.monthValue < birth.monthValue ||
             (today.monthValue == birth.monthValue && today.dayOfMonth < birth.dayOfMonth)) {
             exact--
         }
-        return ZodiacResult(zodiac, ganzhi.getName(), nominal, exact)
+        // V1.4 需求2：无论按农历还是阳历出生查询，都同时给出对应的阳历与农历日期
+        val solarText = "${birth.year}年${birth.monthValue}月${birth.dayOfMonth}日"
+        val lunarText = lunarBirth.toString()
+        return ZodiacResult(zodiac, ganzhi.getName(), nominal, exact, solarText, lunarText)
     }
 
     /**

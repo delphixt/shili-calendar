@@ -1,6 +1,6 @@
 /*
  * SolarTermScreen.kt —— 节气查询窗体 V1.2
- * 作用：显示某公历年的 24 节气列表 + 精确交接时刻，支持上/下一年切换。
+ * 作用：显示某阳历年的 24 节气列表 + 精确交接时刻，支持上/下一年切换。
  * 教学注释：
  *   - 计算在 Dispatchers.Default 上做（纯 CPU），用 LaunchedEffect 把结果交给 UI。
  *   - 需求11：按四季配舒适色；需求5：长按条目弹出菜单，可复制节气名称与交接时刻。
@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material3.*
@@ -21,7 +22,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.shili.calendar.core.CalendarGateway
 import com.shili.calendar.core.TermInfo
@@ -53,14 +57,38 @@ fun SolarTermScreen(gateway: CalendarGateway) {
         terms = withContext(Dispatchers.Default) { gateway.termList(year) }
     }
 
+    // V1.4 需求5：点击年份输入、双击返回今年
+    var yearDialogOpen by remember { mutableStateOf(false) }
+    var yearInput by remember { mutableStateOf("") }
+
     Column(Modifier.fillMaxSize().padding(16.dp)) {
         Text("节气查询", style = MaterialTheme.typography.headlineMedium)
         Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Button(onClick = { year-- }) { Text("上一年") }
-            Text("  $year 年  ", style = MaterialTheme.typography.titleLarge,
-                modifier = Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+            Text(
+                "  $year 年  ",
+                style = MaterialTheme.typography.titleLarge,
+                textAlign = TextAlign.Center,
+                modifier = Modifier
+                    .weight(1f)
+                    .pointerInput(Unit) {
+                        detectTapGestures(
+                            onTap = {
+                                yearInput = year.toString()
+                                yearDialogOpen = true
+                            },
+                            onDoubleTap = { year = gateway.today().year }
+                        )
+                    }
+            )
             Button(onClick = { year++ }) { Text("下一年") }
         }
+        Text(
+            "用法：点击中间年份可输入任意年份；双击年份返回今年；也可用上/下一年按钮。",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 2.dp)
+        )
         val today = gateway.today()
         val todayTerm = gateway.termOf(today)
         Text("今日节气：$todayTerm", style = MaterialTheme.typography.bodyLarge,
@@ -86,6 +114,34 @@ fun SolarTermScreen(gateway: CalendarGateway) {
             items(terms.size, key = { i -> "${terms[i].name}-${terms[i].solarDate}" }) { i ->
                 TermRow(terms[i], terms.getOrNull(i + 1)?.solarDate, gateway, copy)
             }
+        }
+
+        // V1.4 需求5：输入年份对话框
+        if (yearDialogOpen) {
+            AlertDialog(
+                onDismissRequest = { yearDialogOpen = false },
+                title = { Text("输入年份") },
+                text = {
+                    OutlinedTextField(
+                        value = yearInput,
+                        onValueChange = { yearInput = it.filter { ch -> ch.isDigit() || ch == '-' } },
+                        label = { Text("年份（如 2026）") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        textStyle = TextStyle(textAlign = TextAlign.Start)
+                    )
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        val parsed = yearInput.toIntOrNull()
+                        if (parsed != null && parsed in 1..9999) year = parsed
+                        yearDialogOpen = false
+                    }) { Text("确定") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { yearDialogOpen = false }) { Text("取消") }
+                }
+            )
         }
     }
 }
@@ -120,7 +176,7 @@ private fun TermRow(
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Text("交接：${term.exactTime}", style = MaterialTheme.typography.bodyMedium)
-                    Text("公历：${term.solarDate}", style = MaterialTheme.typography.bodySmall,
+                    Text("阳历：${term.solarDate}", style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                     val duration = nextDate?.let {
                         java.time.temporal.ChronoUnit.DAYS.between(term.solarDate, it)
@@ -152,7 +208,7 @@ private fun TermRow(
                     menuExpanded = false
                     copy(
                         "节气：${term.name}",
-                        "${term.name}｜交接：${term.exactTime}｜公历：${term.solarDate}｜儒略日数：${gateway.julianDayOf(term.solarDate)}"
+                        "${term.name}｜交接：${term.exactTime}｜阳历：${term.solarDate}｜儒略日数：${gateway.julianDayOf(term.solarDate)}"
                     )
                 }
             )

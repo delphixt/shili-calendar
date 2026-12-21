@@ -17,8 +17,8 @@ android {
         applicationId = "com.shili.calendar"  // 应用唯一 ID（上架标识）
         minSdk = 26                            // 最低 Android 8.0（用 java.time）
         targetSdk = 36
-        versionCode = 4
-        versionName = "1.3.0"
+        versionCode = 5
+        versionName = "1.4.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

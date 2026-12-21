@@ -1,15 +1,13 @@
 /*
- * ConverterScreen.kt —— 农历阳历互查 + 生肖年龄互查窗体
+ * ConverterScreen.kt —— 农历阳历互查 + 生肖年龄互查窗体（V1.4）
  * 作用：
- *   1) 公历 ↔ 农历双向转换，展示增强详情（星期/农历月天数/闰月/干支/生肖/当日节气/本月节气）
- *   2) 按出生公历日期或农历日期查生肖/周岁/虚岁（生肖按农历正月初一分界）
+ *   1) 阳历 ↔ 农历双向转换，展示增强详情（星期/农历月天数/闰月/干支/生肖/当日节气/本月节气）
+ *   2) 按出生阳历日期或农历日期查生肖/周岁/虚岁（生肖按农历正月初一分界）
  *   3) 生肖下拉选择 + 年份区间 1900~2050 反查年份
+ *   4) V1.4 需求2：生肖结果同时给出对应的阳历与农历日期
+ *   5) V1.4 需求7：工具卡片拆成两个独立条目，initialTab 指定进入哪一页
  *
- * 教学注释：
- *   - 需求3（底部文字被截断）：根 Column 加 verticalScroll(rememberScrollState())，
- *     内容超出屏幕时可滚动，卡片不再被裁切。
- *   - 需求5/6：生肖用 ExposedDropdownMenuBox 下拉选择；出生日期可切换公历/农历。
- *   - 需求7：结果卡片复用 DetailCard，统一渲染 DateDetail 的全部字段。
+ * V1.4 需求3：全 App 统一叫法——"公历"统一写作"阳历"，"阴历"统一写作"农历"。
  */
 package com.shili.calendar.ui.converter
 
@@ -34,9 +32,12 @@ private val ZODIACS = listOf("鼠", "牛", "虎", "兔", "龙", "蛇", "马", "�
 private const val YEAR_FROM = 1900
 private const val YEAR_TO = 2050
 
+/**
+ * @param initialTab 0=农历阳历互查，1=生肖年龄互查（V1.4 需求7：工具卡片两个条目分别进入）
+ */
 @Composable
-fun ConverterScreen(gateway: CalendarGateway) {
-    var tab by remember { mutableStateOf(0) }
+fun ConverterScreen(gateway: CalendarGateway, initialTab: Int = 0) {
+    var tab by remember { mutableStateOf(initialTab.coerceIn(0, 1)) }
 
     // 需求3：整页可滚动，避免结果卡片底部文字被截断
     Column(Modifier.fillMaxSize().padding(16.dp).verticalScroll(rememberScrollState())) {
@@ -51,16 +52,16 @@ fun ConverterScreen(gateway: CalendarGateway) {
     }
 }
 
-/** 公历 ↔ 农历互查面板（结果含增强字段） */
+/** 阳历 ↔ 农历互查面板（结果含增强字段） */
 @Composable
 private fun SolarLunarPane(gateway: CalendarGateway) {
     val copy = rememberCopyText()
-    // ---- 公历 → 农历 ----
+    // ---- 阳历 → 农历 ----
     var solarDate by remember { mutableStateOf(gateway.today()) }
     var solarDetail by remember { mutableStateOf<DateDetail?>(null) }
 
-    Text("公历 → 农历", style = MaterialTheme.typography.titleMedium)
-    DatePickerField("公历日期", solarDate, { solarDate = it }, Modifier.fillMaxWidth().padding(top = 8.dp))
+    Text("阳历 → 农历", style = MaterialTheme.typography.titleMedium)
+    DatePickerField("阳历日期", solarDate, { solarDate = it }, Modifier.fillMaxWidth().padding(top = 8.dp))
     Button(onClick = { solarDetail = gateway.detailOf(solarDate) }, modifier = Modifier.padding(top = 8.dp)) {
         Text("查农历")
     }
@@ -68,8 +69,8 @@ private fun SolarLunarPane(gateway: CalendarGateway) {
 
     Spacer(Modifier.height(24.dp))
 
-    // ---- 农历 → 公历（年/月/日数字直接输入 + 闰月开关）----
-    Text("农历 → 公历", style = MaterialTheme.typography.titleMedium)
+    // ---- 农历 → 阳历（年/月/日数字直接输入 + 闰月开关）----
+    Text("农历 → 阳历", style = MaterialTheme.typography.titleMedium)
     var ly by remember { mutableStateOf(gateway.today().year.toString()) }
     var lm by remember { mutableStateOf("1") }
     var ld by remember { mutableStateOf("1") }
@@ -92,7 +93,7 @@ private fun SolarLunarPane(gateway: CalendarGateway) {
         OutlinedTextField(value = ld, onValueChange = { ld = it },
             label = { Text("农历日") }, modifier = Modifier.weight(1f))
     }
-    Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Text("闰月", modifier = Modifier.weight(1f))
         Switch(checked = leap, onCheckedChange = { leap = it })
     }
@@ -118,16 +119,16 @@ private fun SolarLunarPane(gateway: CalendarGateway) {
                 lunarError = "日期不存在：${it.message ?: "请检查日期"}"; null
             }
         }
-    }, modifier = Modifier.padding(top = 8.dp)) { Text("查公历") }
+    }, modifier = Modifier.padding(top = 8.dp)) { Text("查阳历") }
 
     if (lunarError.isNotBlank()) {
         Text(lunarError, color = MaterialTheme.colorScheme.error,
             style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 4.dp))
     }
-    lunarDetail?.let { DetailCard("公历结果", it, copy) }
+    lunarDetail?.let { DetailCard("阳历结果", it, copy) }
 }
 
-/** 生肖年龄互查面板：出生日期可切换公历/农历；生肖下拉选择；年份区间 1900-2050 */
+/** 生肖年龄互查面板：出生日期可切换阳历/农历；生肖下拉选择；年份区间 1900-2050 */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ZodiacPane(gateway: CalendarGateway) {
@@ -146,13 +147,13 @@ private fun ZodiacPane(gateway: CalendarGateway) {
 
     Text("出生日期查询", style = MaterialTheme.typography.titleMedium)
     Row(Modifier.padding(top = 8.dp)) {
-        FilterChip(selected = !useLunarBirth, onClick = { useLunarBirth = false }, label = { Text("公历出生") })
+        FilterChip(selected = !useLunarBirth, onClick = { useLunarBirth = false }, label = { Text("阳历出生") })
         Spacer(Modifier.width(8.dp))
         FilterChip(selected = useLunarBirth, onClick = { useLunarBirth = true }, label = { Text("农历出生") })
     }
 
     if (!useLunarBirth) {
-        DatePickerField("出生公历日期", birthSolar, { birthSolar = it },
+        DatePickerField("出生阳历日期", birthSolar, { birthSolar = it },
             Modifier.fillMaxWidth().padding(top = 8.dp))
     } else {
         Row(Modifier.padding(top = 8.dp)) {
@@ -165,7 +166,7 @@ private fun ZodiacPane(gateway: CalendarGateway) {
             OutlinedTextField(value = ld, onValueChange = { ld = it },
                 label = { Text("农历日") }, modifier = Modifier.weight(1f))
         }
-        Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("闰月", modifier = Modifier.weight(1f))
             Switch(checked = leap, onCheckedChange = { leap = it })
         }
@@ -199,12 +200,20 @@ private fun ZodiacPane(gateway: CalendarGateway) {
             Column(Modifier.padding(16.dp)) {
                 Text("生肖：${r.zodiac}", style = MaterialTheme.typography.titleLarge)
                 Text("干支年：${r.ganzhiYear}", style = MaterialTheme.typography.bodyLarge)
+                // V1.4 需求2：无论按农历还是阳历查，都同时给出对应的阳历与农历日期
+                Text("对应阳历：${r.birthSolar}", style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.primary)
+                Text("对应农历：${r.birthLunarText}", style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.primary)
                 Text("周岁：${r.exactAge}  虚岁：${r.nominalAge}", style = MaterialTheme.typography.bodyLarge)
                 Text("分界标准：农历正月初一 · 范围 $YEAR_FROM-$YEAR_TO",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                 TextButton(onClick = {
-                    copy("生肖年龄结果", "生肖：${r.zodiac}\n干支年：${r.ganzhiYear}\n周岁：${r.exactAge}\n虚岁：${r.nominalAge}")
+                    copy("生肖年龄结果",
+                        "生肖：${r.zodiac}\n干支年：${r.ganzhiYear}\n" +
+                        "对应阳历：${r.birthSolar}\n对应农历：${r.birthLunarText}\n" +
+                        "周岁：${r.exactAge}\n虚岁：${r.nominalAge}")
                 }) { Text("复制结果") }
             }
         }
@@ -258,7 +267,7 @@ private fun DetailCard(
                 TextButton(onClick = { copy(title, detailText(detail)) }) { Text("复制全部") }
             }
             Spacer(Modifier.height(8.dp))
-            DetailRow("公历日期", detail.solarDate.toString(), copy)
+            DetailRow("阳历日期", detail.solarDate.toString(), copy)
             DetailRow("农历日期", detail.lunarText, copy)
             DetailRow("星期", "周${detail.weekName}", copy)
             DetailRow("农历月天数", "${detail.lunarMonthDays} 天（${detail.lunarMonthName}）", copy)
@@ -289,7 +298,7 @@ private fun DetailCard(
 }
 
 private fun detailText(d: DateDetail): String = buildString {
-    appendLine("公历日期：${d.solarDate}")
+    appendLine("阳历日期：${d.solarDate}")
     appendLine("农历日期：${d.lunarText}")
     appendLine("星期：周${d.weekName}")
     appendLine("农历月天数：${d.lunarMonthDays} 天（${d.lunarMonthName}）")
@@ -302,7 +311,7 @@ private fun detailText(d: DateDetail): String = buildString {
     }
     val e = d.extras
     appendLine("星座：${e.constellation}座")
-    e.solarFestival?.let { appendLine("公历节日：$it") }
+    e.solarFestival?.let { appendLine("阳历节日：$it") }
     e.lunarFestival?.let { appendLine("农历节日：$it") }
     e.legalHoliday?.let { appendLine("法定假日：$it") }
     appendLine("年内位置：第 ${e.dayOfYear} 天 / 剩 ${e.daysLeftInYear} 天")

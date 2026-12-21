@@ -42,6 +42,10 @@ object SettingsKeys {
     val MARQUEE_THEME = stringPreferencesKey("marquee_theme")       // 预置主题 ID，空=自定义
     val MARQUEE_COLOR_END = stringPreferencesKey("marquee_color_end")
     val MARQUEE_BG_COLOR_END = stringPreferencesKey("marquee_bg_color_end")
+    // V1.4 新增：多色渐变（"|"分隔）与自适应描边
+    val MARQUEE_TEXT_GRADIENT = stringPreferencesKey("marquee_text_gradient")
+    val MARQUEE_BG_GRADIENT = stringPreferencesKey("marquee_bg_gradient")
+    val MARQUEE_CONTRAST_OUTLINE = booleanPreferencesKey("marquee_contrast_outline")
 
     // 旧版快捷键键：保留以兼容历史配置，UI 已移除
     val SHORTCUT_DOUBLE_TAP = stringPreferencesKey("shortcut_double_tap")
@@ -68,6 +72,9 @@ data class AppSettings(
     val marqueeTheme: String = "",                // V1.3：当前预置主题 ID
     val marqueeColorEnd: String = "",             // V1.3：文字渐变终点（空=纯色）
     val marqueeBgColorEnd: String = "",           // V1.3：背景渐变终点（空=纯色）
+    val marqueeTextGradient: String = "",         // V1.4：文字多色渐变（"|"分隔，空=沿用终点色）
+    val marqueeBgGradient: String = "",           // V1.4：背景多色渐变（"|"分隔，空=沿用终点色）
+    val marqueeContrastOutline: Boolean = false,  // V1.4：自适应描边（保证任意底色下文字可读）
     // 兼容旧配置的保留字段（不参与 UI）
     val shortcutDoubleTap: String = "ADD_EVENT",
     val shortcutLongPress: String = "OPEN_MARQUEE",
@@ -96,6 +103,9 @@ class SettingsDataStore(private val context: Context) {
             marqueeTheme = prefs[SettingsKeys.MARQUEE_THEME] ?: "",
             marqueeColorEnd = prefs[SettingsKeys.MARQUEE_COLOR_END] ?: "",
             marqueeBgColorEnd = prefs[SettingsKeys.MARQUEE_BG_COLOR_END] ?: "",
+            marqueeTextGradient = prefs[SettingsKeys.MARQUEE_TEXT_GRADIENT] ?: "",
+            marqueeBgGradient = prefs[SettingsKeys.MARQUEE_BG_GRADIENT] ?: "",
+            marqueeContrastOutline = prefs[SettingsKeys.MARQUEE_CONTRAST_OUTLINE] ?: false,
             shortcutDoubleTap = prefs[SettingsKeys.SHORTCUT_DOUBLE_TAP] ?: "ADD_EVENT",
             shortcutLongPress = prefs[SettingsKeys.SHORTCUT_LONG_PRESS] ?: "OPEN_MARQUEE",
             shortcutSwipeDown = prefs[SettingsKeys.SHORTCUT_SWIPE_DOWN] ?: "REFRESH"
@@ -123,6 +133,9 @@ class SettingsDataStore(private val context: Context) {
     suspend fun setMarqueeTheme(v: String) = set(SettingsKeys.MARQUEE_THEME, v)
     suspend fun setMarqueeColorEnd(v: String) = set(SettingsKeys.MARQUEE_COLOR_END, v)
     suspend fun setMarqueeBgColorEnd(v: String) = set(SettingsKeys.MARQUEE_BG_COLOR_END, v)
+    suspend fun setMarqueeTextGradient(v: String) = set(SettingsKeys.MARQUEE_TEXT_GRADIENT, v)
+    suspend fun setMarqueeBgGradient(v: String) = set(SettingsKeys.MARQUEE_BG_GRADIENT, v)
+    suspend fun setMarqueeContrastOutline(v: Boolean) = set(SettingsKeys.MARQUEE_CONTRAST_OUTLINE, v)
 
     /**
      * 一次事务写入整套主题，避免多次 edit 造成中间态闪烁。
@@ -135,6 +148,9 @@ class SettingsDataStore(private val context: Context) {
             prefs[SettingsKeys.MARQUEE_COLOR_END] = theme.textColorEnd
             prefs[SettingsKeys.MARQUEE_BG_COLOR] = theme.bgColor
             prefs[SettingsKeys.MARQUEE_BG_COLOR_END] = theme.bgColorEnd
+            prefs[SettingsKeys.MARQUEE_TEXT_GRADIENT] = theme.textGradient
+            prefs[SettingsKeys.MARQUEE_BG_GRADIENT] = theme.bgGradient
+            prefs[SettingsKeys.MARQUEE_CONTRAST_OUTLINE] = theme.contrastOutline
             prefs[SettingsKeys.MARQUEE_FONT_PATH] = fontPath
             prefs[SettingsKeys.MARQUEE_EFFECT] = theme.effect
             prefs[SettingsKeys.MARQUEE_POSITION] = theme.position

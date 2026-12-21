@@ -1,11 +1,11 @@
 /*
  * DateComputeScreen.kt —— 日期推算窗体 V1.3
- * 作用：起始日 + 天数偏移（默认 0）→ 阳历 / 农历 / 干支 / 星期 / 公历日数 / 儒略日数 / 常用历法信息。
+ * 作用：起始日 + 天数偏移（默认 0）→ 阳历 / 农历 / 干支 / 星期 / 阳历日数 / 儒略日数 / 常用历法信息。
  *
  * V1.3 口径变更（需求3/4）：
  *   - 偏移天数默认 0（此前误填 100）。
  *   - 删除自行折算的"等效标准日数"，改为 tyme4j 的儒略日数（JD）。
- *   - 公历日数改为"自公元 1 年 1 月 1 日起的整日数"，由 java.time 前置格里高利历给出。
+ *   - 阳历日数改为"自公元 1 年 1 月 1 日起的整日数"，由 java.time 前置格里高利历给出。
  *   - 结果中注明两个历元起点，并补充星座、节日、节气倒计时等常用信息。
  *   - 每个结果行可点击复制，另有"复制全部"。
  */
@@ -73,10 +73,10 @@ fun DateComputeScreen(gateway: CalendarGateway) {
                 Column(Modifier.padding(16.dp)) {
                     ResultRow("推算后阳历", r.solarDate.toString(), copy)
                     ResultRow("推算后农历（文字）", r.lunarText, copy)
-                    ResultRow("阴历数字纪年", r.lunarNumeric, copy)
+                    ResultRow("农历数字纪年", r.lunarNumeric, copy)
                     ResultRow("干支纪年", r.ganzhiYear, copy)
                     ResultRow("星期", "周${r.weekName}", copy)
-                    ResultRow("公历日数（起点：公元1年1月1日）", "${r.gregorianDays} 天", copy)
+                    ResultRow("阳历日数（起点：公元1年1月1日）", "${r.gregorianDays} 天", copy)
                     ResultRow("儒略日数（起点：公元前4713年1月1日12:00）", "${r.julianDay}", copy)
 
                     DateInfoSection(
@@ -101,14 +101,14 @@ fun DateComputeScreen(gateway: CalendarGateway) {
 private fun allResultText(r: ComputeResult): String = buildString {
     appendLine("推算后阳历：${r.solarDate}")
     appendLine("推算后农历：${r.lunarText}")
-    appendLine("阴历数字纪年：${r.lunarNumeric}")
+    appendLine("农历数字纪年：${r.lunarNumeric}")
     appendLine("干支纪年：${r.ganzhiYear}")
     appendLine("星期：周${r.weekName}")
-    appendLine("公历日数（起点：公元1年1月1日）：${r.gregorianDays} 天")
+    appendLine("阳历日数（起点：公元1年1月1日）：${r.gregorianDays} 天")
     appendLine("儒略日数（起点：公元前4713年1月1日12:00）：${r.julianDay}")
     val e = r.extras
     appendLine("星座：${e.constellation}座")
-    e.solarFestival?.let { appendLine("公历节日：$it") }
+    e.solarFestival?.let { appendLine("阳历节日：$it") }
     e.lunarFestival?.let { appendLine("农历节日：$it") }
     e.legalHoliday?.let { appendLine("法定假日：$it") }
     appendLine("年内位置：第 ${e.dayOfYear} 天 / 剩 ${e.daysLeftInYear} 天")

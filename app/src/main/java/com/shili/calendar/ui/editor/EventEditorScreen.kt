@@ -1,6 +1,6 @@
 /*
  * EventEditorScreen.kt —— 添加/编辑倒计时事件（Dialog 弹窗）V1.2
- * 作用：输入标题、用日期/时间控件选择公历日期与时刻，或输入农历日期；
+ * 作用：输入标题、用日期/时间控件选择阳历日期与时刻，或输入农历日期；
  *       提供固定节日/节气模板，检测"名称与日期冲突"，并给出闰月友好提示。
  *
  * 教学注释：
@@ -92,13 +92,13 @@ fun EventEditorScreen(
                 )
 
                 Row(Modifier.padding(top = 8.dp)) {
-                    FilterChip(selected = !isLunar, onClick = { isLunar = false }, label = { Text("公历") })
+                    FilterChip(selected = !isLunar, onClick = { isLunar = false }, label = { Text("阳历") })
                     Spacer(Modifier.width(8.dp))
                     FilterChip(selected = isLunar, onClick = { isLunar = true }, label = { Text("农历") })
                 }
 
                 if (!isLunar) {
-                    DatePickerField("公历日期", solarDate, { solarDate = it },
+                    DatePickerField("阳历日期", solarDate, { solarDate = it },
                         modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
                     TimePickerField("时刻", targetTime, { targetTime = it },
                         modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
