@@ -16,8 +16,10 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.shili.calendar.ui.theme.ShiLiTheme
 import com.shili.calendar.util.SettingsVmFactory
 
 @Composable
@@ -105,3 +107,16 @@ private fun SettingsEntry(title: String, subtitle: String, onClick: () -> Unit) 
 
 @Composable
 private fun SettingsRowDivider() = HorizontalDivider(Modifier.padding(vertical = 4.dp))
+
+/** 设计期预览：设置条目外观（纯 UI，不依赖 ViewModel；演示如何修改文字/间距/箭头） */
+@Preview(name = "设置条目", showBackground = true)
+@Composable
+private fun SettingsEntryPreview() {
+    ShiLiTheme {
+        Column(Modifier.padding(16.dp)) {
+            SettingsEntry("主题模式", "跟随系统 / 浅色 / 深色") {}
+            SettingsRowDivider()
+            SettingsEntry("帮助与说明", "查看各功能用法与历法口径") {}
+        }
+    }
+}

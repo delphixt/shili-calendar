@@ -20,10 +20,12 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import com.shili.calendar.core.CalendarGateway
 import com.shili.calendar.data.db.CountdownEvent
+import com.shili.calendar.ui.theme.ShiLiTheme
 import com.shili.calendar.util.DatePickerField
 import com.shili.calendar.util.FestivalTemplates
 import com.shili.calendar.util.TimePickerField
@@ -201,5 +203,24 @@ fun EventEditorScreen(
                 }
             }
         }
+    }
+}
+
+/**
+ * 设计期预览：倒计时编辑器弹窗（Dialog 形式）。
+ * 说明：Dialog 在静态预览中部分 IDE 不渲染对话框内容，如需查看完整表单请点预览右上角的
+ * "交互模式"(Interactive Mode) 或运行到设备。修改表单字段/间距请改本文件 Dialog 内的 Column。
+ */
+@Preview(name = "倒计时编辑器（新建）", showBackground = true)
+@Composable
+private fun EventEditorPreview() {
+    ShiLiTheme {
+        EventEditorScreen(
+            event = null,
+            gateway = CalendarGateway(),
+            onDismiss = {},
+            onSave = {},
+            onDelete = {}
+        )
     }
 }

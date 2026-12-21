@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ContentCopy
@@ -20,10 +21,16 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -57,34 +64,69 @@ fun SolarTermScreen(gateway: CalendarGateway) {
         terms = withContext(Dispatchers.Default) { gateway.termList(year) }
     }
 
-    // V1.4 需求5：点击年份输入、双击返回今年
-    var yearDialogOpen by remember { mutableStateOf(false) }
+    // V1.5 需求5：年份"原地输入"（评估后选此方案，见 docs/12）——点击年份就地变输入框，回车/失焦确认，Esc 取消
+    var editingYear by remember { mutableStateOf(false) }
     var yearInput by remember { mutableStateOf("") }
+    val yearFocus = remember { FocusRequester() }
+
+    // 进入编辑态后自动聚焦并全选，方便直接键入
+    LaunchedEffect(editingYear) {
+        if (editingYear) yearFocus.requestFocus()
+    }
+    fun commitYear() {
+        val parsed = yearInput.toIntOrNull()
+        if (parsed != null && parsed in 1..9999) year = parsed
+        editingYear = false
+    }
 
     Column(Modifier.fillMaxSize().padding(16.dp)) {
         Text("节气查询", style = MaterialTheme.typography.headlineMedium)
         Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Button(onClick = { year-- }) { Text("上一年") }
-            Text(
-                "  $year 年  ",
-                style = MaterialTheme.typography.titleLarge,
-                textAlign = TextAlign.Center,
-                modifier = Modifier
-                    .weight(1f)
-                    .pointerInput(Unit) {
-                        detectTapGestures(
-                            onTap = {
-                                yearInput = year.toString()
-                                yearDialogOpen = true
-                            },
-                            onDoubleTap = { year = gateway.today().year }
-                        )
-                    }
-            )
+            if (editingYear) {
+                // 原地输入框：宽度固定、居中、纯数字键盘，回车确认，失焦确认
+                OutlinedTextField(
+                    value = yearInput,
+                    onValueChange = { yearInput = it.filter { ch -> ch.isDigit() }.take(4) },
+                    modifier = Modifier
+                        .weight(1f)
+                        .focusRequester(yearFocus)
+                        .onFocusChanged { if (!it.isFocused && editingYear) commitYear() }
+                        .onKeyEvent { e ->
+                            when (e.key) {
+                                Key.Enter -> { commitYear(); true }
+                                Key.Escape -> { editingYear = false; true }
+                                else -> false
+                            }
+                        },
+                    label = { Text("年份") },
+                    singleLine = true,
+                    textStyle = TextStyle(textAlign = TextAlign.Center, fontSize = MaterialTheme.typography.titleLarge.fontSize),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = { commitYear() })
+                )
+            } else {
+                Text(
+                    "  $year 年  ",
+                    style = MaterialTheme.typography.titleLarge,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier
+                        .weight(1f)
+                        .pointerInput(Unit) {
+                            detectTapGestures(
+                                onTap = {
+                                    yearInput = year.toString()
+                                    editingYear = true
+                                },
+                                onDoubleTap = { year = gateway.today().year }
+                            )
+                        }
+                )
+            }
             Button(onClick = { year++ }) { Text("下一年") }
         }
         Text(
-            "用法：点击中间年份可输入任意年份；双击年份返回今年；也可用上/下一年按钮。",
+            "用法：点击中间年份可就地输入（回车或点空白处确认，Esc 取消）；双击年份返回今年；也可用上/下一年按钮。",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(top = 2.dp)
@@ -114,34 +156,6 @@ fun SolarTermScreen(gateway: CalendarGateway) {
             items(terms.size, key = { i -> "${terms[i].name}-${terms[i].solarDate}" }) { i ->
                 TermRow(terms[i], terms.getOrNull(i + 1)?.solarDate, gateway, copy)
             }
-        }
-
-        // V1.4 需求5：输入年份对话框
-        if (yearDialogOpen) {
-            AlertDialog(
-                onDismissRequest = { yearDialogOpen = false },
-                title = { Text("输入年份") },
-                text = {
-                    OutlinedTextField(
-                        value = yearInput,
-                        onValueChange = { yearInput = it.filter { ch -> ch.isDigit() || ch == '-' } },
-                        label = { Text("年份（如 2026）") },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        textStyle = TextStyle(textAlign = TextAlign.Start)
-                    )
-                },
-                confirmButton = {
-                    TextButton(onClick = {
-                        val parsed = yearInput.toIntOrNull()
-                        if (parsed != null && parsed in 1..9999) year = parsed
-                        yearDialogOpen = false
-                    }) { Text("确定") }
-                },
-                dismissButton = {
-                    TextButton(onClick = { yearDialogOpen = false }) { Text("取消") }
-                }
-            )
         }
     }
 }

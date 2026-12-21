@@ -21,8 +21,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
+import com.shili.calendar.ui.theme.ShiLiTheme
 
 @Composable
 fun ToolsHubScreen(navController: NavController) {
@@ -35,12 +37,12 @@ fun ToolsHubScreen(navController: NavController) {
         ToolCard("天数 / 间隔计算", "两日期相差：年月日 / 月日 / 日", Icons.Filled.Timer) {
             navController.navigate("interval")
         }
-        // V1.4 需求7：拆成两个独立条目
+        // V1.5 需求4：拆成两个完全独立的工具页面（各自独立路由，不再共用 Tab）
         ToolCard("农历阳历互查", "阳历 ↔ 农历双向转换与详情", Icons.Filled.Translate) {
-            navController.navigate("converter/0")
+            navController.navigate("converter")
         }
         ToolCard("生肖年龄互查", "出生日期查生肖/周岁/虚岁与反查年份", Icons.Filled.CalendarMonth) {
-            navController.navigate("converter/1")
+            navController.navigate("zodiac")
         }
     }
 }
@@ -57,6 +59,18 @@ private fun ToolCard(title: String, desc: String, icon: ImageVector, onClick: ()
                 Text(title, style = MaterialTheme.typography.titleMedium)
                 Text(desc, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
+        }
+    }
+}
+
+/** 设计期预览：工具卡片外观（纯 UI，不依赖导航；演示如何修改标题/描述/尺寸） */
+@Preview(name = "工具卡片", showBackground = true)
+@Composable
+private fun ToolCardPreview() {
+    ShiLiTheme {
+        Column(Modifier.padding(16.dp)) {
+            ToolCard("日期推算", "起始日 + 偏移 → 阳历/农历/星期/日数", Icons.Filled.DateRange) {}
+            ToolCard("农历阳历互查", "阳历 ↔ 农历双向转换与详情", Icons.Filled.Translate) {}
         }
     }
 }

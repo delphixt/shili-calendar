@@ -28,6 +28,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.shili.calendar.core.CalendarGateway
@@ -35,6 +36,7 @@ import com.shili.calendar.data.db.CountdownEvent
 import com.shili.calendar.data.repository.EventRepository
 import com.shili.calendar.data.settings.AppSettings
 import com.shili.calendar.ui.editor.EventEditorScreen
+import com.shili.calendar.ui.theme.ShiLiTheme
 import com.shili.calendar.util.CountdownVmFactory
 import com.shili.calendar.util.rememberCopyText
 import kotlinx.coroutines.flow.Flow
@@ -286,6 +288,61 @@ private fun EventCard(
                 leadingIcon = { Icon(Icons.Filled.Delete, null) },
                 onClick = { menuExpanded = false; onDelete() }
             )
+        }
+    }
+}
+
+/**
+ * 设计期预览：倒计时卡片外观（纯 UI 复现，不依赖 ViewModel）。
+ * 演示未过期（主题色、高对比）与已过期（浅色、低对比 + "已过期"标记）两种状态。
+ * 修改卡片尺寸/颜色/圆角，请改本文件 EventCard 的 padding / CardDefaults.cardColors / RoundedCornerShape。
+ */
+@Preview(name = "倒计时卡片（未过期/已过期）", showBackground = true)
+@Composable
+private fun EventCardPreview() {
+    val gateway = CalendarGateway()
+    ShiLiTheme {
+        Column(Modifier.padding(16.dp)) {
+            PreviewCard("高考", 128, "#D32F2F", gateway, expired = false)
+            PreviewCard("春节", 15, "#00897B", gateway, expired = false)
+            PreviewCard("已过去的演唱会", 36, "#6A1B9A", gateway, expired = true)
+        }
+    }
+}
+
+@Composable
+private fun PreviewCard(title: String, days: Int, color: String, gateway: CalendarGateway, expired: Boolean) {
+    val base = runCatching { Color(android.graphics.Color.parseColor(color)) }
+        .getOrDefault(MaterialTheme.colorScheme.primary)
+    val accent = if (expired) base.copy(alpha = 0.30f) else base
+    val container = if (expired) MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
+                    else base.copy(alpha = 0.08f)
+    val primary = if (expired) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.42f)
+                  else MaterialTheme.colorScheme.onSurface
+    val secondary = if (expired) MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.40f)
+                    else MaterialTheme.colorScheme.onSurfaceVariant
+    val date = gateway.today().plusDays(days.toLong())
+    Card(Modifier.fillMaxWidth().padding(vertical = 6.dp), shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = container)) {
+        Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween) {
+            Column(Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(title, style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Medium, color = primary)
+                    if (expired) {
+                        Spacer(Modifier.width(6.dp))
+                        Text("已过期", style = MaterialTheme.typography.labelSmall, color = secondary)
+                    }
+                }
+                Text("$date 00:00:00", style = MaterialTheme.typography.bodySmall, color = secondary)
+                Text(gateway.briefOf(date), style = MaterialTheme.typography.bodySmall, color = secondary)
+            }
+            Column(horizontalAlignment = Alignment.End) {
+                Text(if (expired) "${-days}" else "$days",
+                    style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold, color = accent)
+                Text(if (expired) "天前" else "天后", style = MaterialTheme.typography.labelSmall, color = secondary)
+            }
         }
     }
 }

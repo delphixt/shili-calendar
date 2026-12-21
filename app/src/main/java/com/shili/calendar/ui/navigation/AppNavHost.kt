@@ -3,8 +3,8 @@
  * 作用：定义所有页面路由，用底部导航栏串联，管理页面切换与返回栈。
  * 教学注释：Compose 用 NavHost + composable(路由) 定义页面；navigate("路由") 跳转。
  * V1.4 需求4/6：主卡片左右滑动切换；工具内小工具页右滑返回工具主界面。
- * V1.4 需求7：农历阳历互查 / 生肖年龄互查拆成两个条目，用 converter/{tab} 带参路由区分。
  * V1.4 需求8：处于小工具页时点击底部"工具"返回工具主界面。
+ * V1.5 需求4：农历阳历互查 / 生肖年龄互查彻底拆成两个独立路由 converter、zodiac（无 Tab）。
  */
 package com.shili.calendar.ui.navigation
 
@@ -29,16 +29,15 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.navigation.NavController
-import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
-import androidx.navigation.navArgument
 import com.shili.calendar.ShiLiApp
 import com.shili.calendar.data.settings.AppSettings
 import com.shili.calendar.ui.compute.DateComputeScreen
-import com.shili.calendar.ui.converter.ConverterScreen
+import com.shili.calendar.ui.converter.LunarSolarScreen
+import com.shili.calendar.ui.converter.ZodiacAgeScreen
 import com.shili.calendar.ui.countdown.CountdownRoute
 import com.shili.calendar.ui.interval.IntervalScreen
 import com.shili.calendar.ui.marquee.MarqueeTickerScreen
@@ -60,9 +59,9 @@ private val navItems = listOf(
 /** 主卡片顺序（左右滑动按此切换） */
 private val MAIN_TABS = listOf("countdown", "solarterm", "tools", "marquee", "settings")
 
-/** 是否处于工具内的小工具页 */
+/** 是否处于工具内的小工具页（V1.5：converter/zodiac 两个独立路由） */
 private fun isToolSubRoute(route: String?): Boolean =
-    route == "compute" || route == "interval" || route?.startsWith("converter") == true
+    route == "compute" || route == "interval" || route == "converter" || route == "zodiac"
 
 /** 底部导航统一跳转：回到起始页并用 singleTop + restoreState，保留各页状态 */
 private fun navigateMainTab(navController: NavController, route: String) {
@@ -175,16 +174,9 @@ fun AppNavHost(app: ShiLiApp) {
                 composable("tools") { ToolsHubScreen(navController) }
                 composable("compute") { DateComputeScreen(gateway = container.calendarGateway) }
                 composable("interval") { IntervalScreen(gateway = container.calendarGateway) }
-                // V1.4 需求7：带参数的互查路由，0=农历阳历，1=生肖年龄
-                composable(
-                    "converter/{tab}",
-                    arguments = listOf(navArgument("tab") { type = NavType.IntType })
-                ) { entry ->
-                    ConverterScreen(
-                        gateway = container.calendarGateway,
-                        initialTab = entry.arguments?.getInt("tab") ?: 0
-                    )
-                }
+                // V1.5 需求4：两个完全独立的工具页面（无 Tab）
+                composable("converter") { LunarSolarScreen(gateway = container.calendarGateway) }
+                composable("zodiac") { ZodiacAgeScreen(gateway = container.calendarGateway) }
                 composable("marquee") {
                     MarqueeTickerScreen(
                         settingsFlow = container.settingsDataStore.settings,

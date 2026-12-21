@@ -20,8 +20,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.shili.calendar.core.CalendarGateway
 import com.shili.calendar.core.DayExtras
+import com.shili.calendar.ui.theme.ShiLiTheme
 
 /**
  * @param extras 常用信息数据（由 CalendarGateway.extrasOf 生成）
@@ -95,5 +98,21 @@ fun InfoRow(label: String, value: String, copy: (String, String) -> Unit) {
             modifier = Modifier.weight(1f)
         )
         Text(value, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1.4f))
+    }
+}
+
+/**
+ * 设计期预览：常用日期信息区（纯 UI，用真实网关生成的样例数据）。
+ * 修改行文字/间距/颜色请改本文件 InfoRow 与列表面板。
+ */
+@Preview(name = "常用日期信息区", showBackground = true)
+@Composable
+private fun DateInfoSectionPreview() {
+    val gateway = CalendarGateway()
+    val extras: DayExtras = gateway.extrasOf(gateway.today())
+    ShiLiTheme {
+        Column(Modifier.padding(16.dp)) {
+            DateInfoSection(extras, copy = { _, _ -> }, gregorianDays = 739967, julianDay = 2461392.5)
+        }
     }
 }
