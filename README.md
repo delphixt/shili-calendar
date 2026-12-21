@@ -1,7 +1,7 @@
 # 时历 ShiLi
 
 > 日期倒计时 + 中国历法工具箱（Android / Kotlin / Jetpack Compose）
-> 当前版本：**V1.9.0（versionCode 10）**
+> 当前版本：**V2.0.0（versionCode 11）**
 
 ## 功能
 

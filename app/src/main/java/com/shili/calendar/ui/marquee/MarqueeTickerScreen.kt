@@ -81,8 +81,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.toPx
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -493,6 +495,13 @@ private fun BackdropLayer(
         infiniteRepeatable(tween<Float>(12000, easing = LinearEasing), RepeatMode.Restart),
         label = "backdropSlowPhase"
     )
+    // V2.0：Canvas 粒子专用 20s 慢相位——原 12s 相位下粒子来回飞过快、连线看不清。
+    val particleTransition = rememberInfiniteTransition(label = "particleSlow")
+    val particlePhase by particleTransition.animateFloat(
+        0f, 1f,
+        infiniteRepeatable(tween<Float>(20000, easing = LinearEasing), RepeatMode.Restart),
+        label = "particleSlowPhase"
+    )
     // V1.8：矩阵雨背景改为独立的有状态组件（字符固定 + 原位淡出 + 下方出新字符），
     // 不再与其他背景共用无状态 Canvas——否则每帧重算字符必然闪烁。
     if (effect == "MATRIX_RAIN_BG") {
@@ -713,20 +722,19 @@ private fun BackdropLayer(
                 // 参考 canvas-particles：count/dist/vx,vy 参数同源。
                 drawRect(Color(0xFF0F1117), size = size)
                 val count = 64
-                val dist = 150f
+                // V2.0：连线阈值按屏幕尺寸取（旧写死 150px，真机上粒子稀疏、连线看不见）
+                val dist = minOf(w, h) * 0.30f
                 // 每粒独立伪随机初始位置与速度（含正负方向），用 seeds 做稳定哈希
                 val particles = (0 until count).map { i ->
                     val s = seeds[i % seeds.size]
                     // 位置：x/y 用不同哈希分量打散，避免规则行列
                     val px = ((s[0] * 7 + s[2] * 3) % 1f) * w
                     val py = ((s[1] * 5 + s[3] * 11) % 1f) * h
-                    // V1.9 无缝循环：三角波相位走「整数个完整周期」，slow 从 1 回到 0 时
-                    // (origin/span + 2*cycles) % 2 == origin/span % 2 → 粒子位置首尾重合，不再跳变。
-                    // 每粒取不同整数周期（1/2/3）制造速度差，仍然来回反弹、四周连线成团。
-                    val cx = 1 + (i % 3)
-                    val cy = 1 + ((i / 3) % 3)
+                    // V2.0：改用 20s 慢相位；整数周期(1/2)保证首尾闭合，来回反弹不跳变。
+                    val cx = 1 + (i % 2)
+                    val cy = 1 + ((i / 3) % 2)
                     fun bounce(origin: Float, cycles: Int, span: Float): Float {
-                        val q = (origin / span + slow * 2f * cycles) % 2f
+                        val q = (origin / span + particlePhase * 2f * cycles) % 2f
                         return (if (q <= 1f) q else 2f - q) * span
                     }
                     Offset(bounce(px, cx, w), bounce(py, cy, h))
@@ -737,14 +745,14 @@ private fun BackdropLayer(
                         val d = kotlin.math.hypot(particles[i].x - particles[j].x, particles[i].y - particles[j].y)
                         if (d < dist) {
                             drawLine(
-                                color = Color(0xFF6C8CFF).copy(alpha = (1f - d / dist) * 0.55f),
-                                start = particles[i], end = particles[j], strokeWidth = 1.1f
+                                color = Color(0xFF6C8CFF).copy(alpha = (1f - d / dist) * 0.75f),
+                                start = particles[i], end = particles[j], strokeWidth = 1.8f
                             )
                         }
                     }
                 }
                 particles.forEach { p ->
-                    drawCircle(Color(0xFF93A9FF).copy(alpha = 0.9f), radius = 3f, center = p)
+                    drawCircle(Color(0xFF93A9FF).copy(alpha = 0.95f), radius = 4.5f, center = p)
                 }
             }
             "FLOW_BG" -> {
@@ -821,54 +829,86 @@ private fun BackdropLayer(
                 )
             }
             "TIME_BG", "TIME_BG_BREATH" -> {
-                // V1.9 重做：日期时间星期作为「背景水印大字」，用户字幕文字在上层滚动。
-                // 时间精确到第秒（nowText 每秒刷新），位置固定在屏幕上半部、颜色克制；
-                // 字幕文字默认居中/底部时可自然错开，避免遮挡；水印低透明不喧宾夺主。
-                // TIME_BG_BREATH：背景光晕 + 水印透明度做呼吸起伏；TIME_BG 稳态不变。
+                // V2.0 修正（真机 REDMI TURBO4PRO vs 模拟器不一致的根因）：
+                // 旧代码把 Canvas 的 px 尺寸 (minOf(w,h)*0.085) 直接当 .sp 用，
+                // 在高密度屏(≈3x)上字号被再放大 3 倍 → 三行文字相互重叠、横竖屏都显示不全。
+                // 新做法：字号始终用固定 sp，先用 TextMeasurer 量出实际像素宽度，
+                // 再按比例缩放字号去适配可用宽度；并按「实测行高」逐行堆叠，保证任意方向都完整不重叠。
                 val breathing = effect == "TIME_BG_BREATH"
                 val breathe = if (breathing) 0.5f + 0.5f * sin(slow * 6.283f) else 0.5f
+
+                // 1) 稳态底色（两特效一致）
                 drawRect(
                     brush = Brush.linearGradient(
                         listOf(Color(0xFF0B1020), Color(0xFF131A38), Color(0xFF0A1626)),
                         start = Offset(0f, 0f), end = Offset(w, h)
                     ), size = size
                 )
-                // 背景柔光（呼吸版随 breathe 起伏）
-                val soft = hsv(hue, 0.35f, 0.55f)
+
+                // 2) 背景呼吸：增大幅度 + 光晕半径/亮度同步涨缩，肉眼可辨（TIME_BG 保持稳态）
+                val glow = hsv(hue, 0.45f, 0.62f)
+                if (breathing) {
+                    val wash = 0.03f + 0.16f * breathe
+                    drawRect(
+                        brush = Brush.linearGradient(
+                            listOf(glow.copy(alpha = wash), Color.Transparent, glow.copy(alpha = wash)),
+                            start = Offset(0f, 0f), end = Offset(w, h)
+                        ), size = size, blendMode = BlendMode.Screen
+                    )
+                }
+                val glowR = maxOf(w, h) * if (breathing) (0.45f + 0.35f * breathe) else 0.72f
+                val glowA = if (breathing) 0.10f + 0.40f * breathe else 0.18f
                 drawRect(
                     brush = Brush.radialGradient(
-                        listOf(
-                            soft.copy(alpha = 0.05f + 0.12f * breathe),
-                            soft.copy(alpha = 0.03f), Color.Transparent
-                        ),
-                        center = Offset(w * 0.5f, h * 0.42f), radius = maxOf(w, h) * 0.82f
+                        listOf(glow.copy(alpha = glowA), glow.copy(alpha = glowA * 0.35f), Color.Transparent),
+                        center = Offset(w * 0.5f, h * 0.42f), radius = glowR
                     ), size = size, blendMode = BlendMode.Screen
                 )
-                // 背景时间水印大字：拆成三段（日期 / 星期 / 时分秒），分行居中绘制
+
+                // 3) 时间水印：按可用宽度自适应缩放 + 按实测行高堆叠，横竖屏都完整、互不重叠
                 if (nowText.isNotBlank()) {
                     val parts = nowText.split(" ")
-                    val dateLine = parts.getOrNull(0).orEmpty()
-                    val weekLine = parts.getOrNull(1).orEmpty()
-                    val timeLine = parts.getOrNull(2).orEmpty()
-                    val watermarkAlpha = if (breathing) 0.16f + 0.22f * breathe else 0.30f
-                    val wmColor = Color(0xFFB9D4FF).copy(alpha = watermarkAlpha)
-                    val daySize = (minOf(w, h) * 0.085f).sp
-                    val timeSize = (minOf(w, h) * 0.135f).sp
-                    val wmStyle = TextStyle(
-                        color = wmColor, fontSize = daySize, fontFamily = FontFamily.Default,
-                        fontWeight = FontWeight.Bold
+                    // (文本, 基准字号sp, 颜色)：日期柔和蓝、星期中蓝、时间最亮白，层次分明
+                    val lines = listOf(
+                        Triple(parts.getOrNull(0).orEmpty(), 34f, Color(0xFFBBD7FF)),
+                        Triple(parts.getOrNull(1).orEmpty(), 30f, Color(0xFF8FB8FF)),
+                        Triple(parts.getOrNull(2).orEmpty(), 56f, Color(0xFFFFFFFF))
                     )
-                    val timeStyle = wmStyle.copy(fontSize = timeSize)
-                    val dateLayout = measurer.measure(dateLine, style = wmStyle)
-                    val weekLayout = measurer.measure(weekLine, style = wmStyle)
-                    val timeLayout = measurer.measure(timeLine, style = timeStyle)
-                    val cy = h * 0.16f
-                    drawText(dateLayout, topLeft = Offset((w - dateLayout.size.width) / 2f, cy))
-                    drawText(weekLayout, topLeft = Offset((w - weekLayout.size.width) / 2f, cy + h * 0.10f))
-                    drawText(
-                        timeLayout,
-                        topLeft = Offset((w - timeLayout.size.width) / 2f, cy + h * 0.19f)
-                    )
+                    val wmAlpha = if (breathing) 0.28f + 0.55f * breathe else 0.62f
+                    val availW = w * 0.88f
+                    val probeStyle = TextStyle(fontWeight = FontWeight.Bold, fontFamily = FontFamily.Default)
+
+                    // 先按基准字号量出三行中最宽的一行，求统一缩放系数：保证每行都放得进 availW
+                    val maxW = lines.map { (txt, spBase, _) ->
+                        if (txt.isEmpty()) 0f else measurer.measure(txt, probeStyle.copy(fontSize = spBase.sp)).size.width.toFloat()
+                    }.maxOrNull() ?: 1f
+                    var fitScale = (availW / maxW.coerceAtLeast(1f)).coerceIn(0.25f, 1.6f)
+
+                    fun build(s: Float): List<TextLayoutResult> = lines.map { (txt, spBase, col) ->
+                        measurer.measure(
+                            if (txt.isEmpty()) " " else txt,
+                            probeStyle.copy(
+                                color = col.copy(alpha = wmAlpha * if (spBase > 50f) 1f else 0.88f),
+                                fontSize = (spBase * s).sp
+                            )
+                        )
+                    }
+                    val gapPx = minOf(w, h) * 0.02f
+                    fun totalHeight(list: List<TextLayoutResult>) =
+                        list.sumOf { it.size.height.toDouble() }.toFloat() + gapPx * (list.size - 1)
+
+                    var layouts = build(fitScale)
+                    // 横屏高度不足时再按高度收一次，避免三行溢出屏幕
+                    val maxH = h * 0.80f
+                    if (totalHeight(layouts) > maxH) {
+                        fitScale *= (maxH / totalHeight(layouts)).coerceAtLeast(0.25f)
+                        layouts = build(fitScale)
+                    }
+                    var y = ((h - totalHeight(layouts)) / 2f - h * 0.06f).coerceAtLeast(h * 0.03f)
+                    layouts.forEach { layout ->
+                        drawText(layout, topLeft = Offset((w - layout.size.width) / 2f, y))
+                        y += layout.size.height + gapPx
+                    }
                 }
             }
             else -> {
@@ -897,11 +937,10 @@ private fun MatrixRainBackground(modifier: Modifier = Modifier) {
     val measurer = rememberTextMeasurer()
     // 参考参数：帧率(每秒推进行数上限)、字符间距(px，越大越疏)、拖尾格数(越大越长)
     val cfgSpeed = 12f
-    // V1.9：字符间距再加大——按用户建议取「字符高度的三分之一」作为纯空白间距。
-    // 等宽字符高度≈字号 26px，纯间距≈9px，字符宽度≈16px，故列/行步长取 42px，
-    // 肉眼可见空隙，字符不再相互重叠。
+    // V2.0 修正（真机字符重叠根因）：旧代码字号用 26.sp，但 cellStep 写死 42f(px)。
+    // 高密度屏上 26.sp 实际≈78px，远超 42px 的格子 → 字符互相重叠。
+    // 新做法：字号仍用 sp，但列/行步长由「实测渲染字宽」推导，任何密度下都留固定比例空隙。
     val fontSize = 26.sp
-    val cellStep = 42f
     val trailLen = 16           // 拖尾长度：字符在原位保留 16 帧后完全淡出
 
     var tick by remember { mutableIntStateOf(0) }
@@ -916,8 +955,12 @@ private fun MatrixRainBackground(modifier: Modifier = Modifier) {
         val w = size.width
         val h = size.height
         drawRect(Color(0xFF02080A), size = size)   // 参考页背景 #02080a
-        val cols = (w / cellStep).toInt().coerceAtLeast(1)
-        val rows = (h / cellStep).toInt().coerceAtLeast(1)
+        // 实测一个等宽字符的像素尺寸：字宽/高随密度自动变化，步长=字宽×1.55 留足空隙
+        val probe = measurer.measure("0", style = TextStyle(fontSize = fontSize, fontFamily = FontFamily.Monospace))
+        val cellW = (probe.size.width * 1.55f).coerceAtLeast(8f)
+        val cellH = (probe.size.height * 1.35f).coerceAtLeast(8f)
+        val cols = (w / cellW).toInt().coerceAtLeast(1)
+        val rows = (h / cellH).toInt().coerceAtLeast(1)
 
         // 用 tick 派生每列状态，全部确定性哈希——不依赖跨帧可变对象，重组/预览都稳定。
         for (c in 0 until cols) {
@@ -950,7 +993,7 @@ private fun MatrixRainBackground(modifier: Modifier = Modifier) {
                 )
                 drawText(
                     measurer.measure(ch, style = cs),
-                    topLeft = Offset(c * cellStep + 2f, row * cellStep)
+                    topLeft = Offset(c * cellW, row * cellH)
                 )
             }
         }
@@ -975,6 +1018,14 @@ private fun FullscreenEffect(
     modifier: Modifier = Modifier
 ) {
     val measurer = rememberTextMeasurer()
+    // V2.0：全屏特效专用 12s 慢相位。代码雨/粒子原来挂在 4s 的 fx 上过快，看不清；
+    // 这里单独给一个更长的周期，无缝 Restart，速度降到可读范围。其它特效仍用 progress(fx)。
+    val slowTransitionFx = rememberInfiniteTransition(label = "fxSlow")
+    val rainProgress by slowTransitionFx.animateFloat(
+        0f, 1f,
+        infiniteRepeatable(tween<Float>(12000, easing = LinearEasing), RepeatMode.Restart),
+        label = "fxSlowPhase"
+    )
     Canvas(modifier) {
         val w = size.width
         val h = size.height
@@ -1008,20 +1059,23 @@ private fun FullscreenEffect(
             EFFECT_MATRIX_RAIN -> {
                 // 纯 ASCII：数字 + 大小写字母 + 代码符号；绝无日文/假名
                 val chars = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz<>{}[]()/\\|=+-*\$%&@!?:;."
-                val colW = 22f
+                // V2.0 修正：字号用 sp，列宽/行距由实测字宽推导（不再写死 22/21px），
+                // 高密度屏不再重叠；速度改用 12s 慢相位，一屏约 12s 落完，清晰可辨。
+                val fontSize = 18.sp
+                val probe = measurer.measure("0", style = TextStyle(fontSize = fontSize, fontFamily = FontFamily.Monospace))
+                val colW = (probe.size.width * 1.5f).coerceAtLeast(8f)
+                val rowStep = (probe.size.height * 1.35f).coerceAtLeast(8f)
                 val cols = (w / colW).toInt().coerceAtLeast(1)
                 for (c in 0 until cols) {
                     val seed = (c * 37) % 23
-                    // V1.9 无缝循环：每列速度取「整数周期数」(1/2/3)，progress 从 1 回到 0 时
-                    // (cycles + phase) % 1 == phase，雨滴位置首尾完全重合，不再跳一下。
-                    // 速度差异改由不同整数周期 + 相位差体现，观感依旧错落。
+                    // 无缝循环：整数周期数(1/2/3)保证 progress 首尾闭合；整体用 12s 慢相位放慢下落
                     val cycles = (seed % 3) + 1
-                    val pr = (progress * cycles + seed / 23f) % 1f
-                    val headY = pr * (h + 140f) - 70f
+                    val pr = (rainProgress * cycles + seed / 23f) % 1f
+                    val headY = pr * (h + rowStep * 8f) - rowStep * 4f
                     val trail = 12
                     for (k in 0 until trail) {
-                        val yy = headY - k * 21f
-                        if (yy in -24f..h) {
+                        val yy = headY - k * rowStep
+                        if (yy in -rowStep..h) {
                             val ch = chars[(seed + k * 5 + c * 3) % chars.length].toString()
                             val alpha = 0.88f * (1f - k / trail.toFloat())
                             // 雨滴也随文字色相动态渐变：头亮近白，尾绿渐隐
@@ -1029,7 +1083,7 @@ private fun FullscreenEffect(
                                       else hsv(hue + k * 2.2f, 0.92f, 0.96f)
                             val charStyle = TextStyle(
                                 color = col.copy(alpha = alpha),
-                                fontSize = 18.sp, fontFamily = FontFamily.Monospace
+                                fontSize = fontSize, fontFamily = FontFamily.Monospace
                             )
                             drawText(
                                 measurer.measure(ch, style = charStyle),
@@ -1349,7 +1403,10 @@ private fun TypewriterText(
     val annotated = buildAnnotatedString {
         append(text.take(shown))
         if (caretVisible) {
-            withStyle(SpanStyle(background = color, color = color)) { append("  ") }
+            // V2.0：光标收窄——用单个窄空格 + 稍小字号，方块更细，不再像两个大空格那么宽
+            withStyle(
+                SpanStyle(background = color, color = color, fontSize = (fontSize * 0.72f).sp)
+            ) { append(" ") }
         }
     }
     Text(
