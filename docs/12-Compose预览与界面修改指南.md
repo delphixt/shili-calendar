@@ -46,6 +46,13 @@ private fun XxxPreview() {
 | 11 | 工具卡片 | `ui/navigation/ToolsHubScreen.kt` | `ToolCardPreview` | 工具入口卡片 |
 | 12 | 设置条目 | `ui/settings/SettingsScreen.kt` | `SettingsEntryPreview` | 设置列表项 |
 | 13 | 常用日期信息区 | `ui/common/DateInfoSection.kt` | `DateInfoSectionPreview` | 星座/节日/月相/节气等信息行 |
+| 14 | 节气查询（本地预览） | `ui/solarterm/SolarTermScreen.kt` | `SolarTermLocalPreview` | V1.8 年份输入框 4 位完整显示 |
+| 15 | V1.8 新文字特效 | `ui/marquee/MarqueeTickerScreen.kt` | `NewTextEffectsPreview` | 3D 立体 / 打字机 / 实时时间 |
+| 16 | V1.8 矩阵雨背景 | `ui/marquee/MarqueeTickerScreen.kt` | `MatrixRainPreview` | 字符固定 + 原位淡出 |
+| 17 | V1.8 Canvas 粒子 | `ui/marquee/MarqueeTickerScreen.kt` | `ParticlesBgPreview` | 四周连线成团 |
+| 18 | V1.8 极光背景 | `ui/marquee/MarqueeTickerScreen.kt` | `AuroraBgPreview` | 朦胧混合光斑 |
+
+> 更详尽的"每个控件/部件/界面改哪里、怎么改尺寸/效果/位置"见 `docs/17-界面修改手册.md`。
 
 ### 为什么倒计时、编辑器、设置、字幕用"局部预览"
 

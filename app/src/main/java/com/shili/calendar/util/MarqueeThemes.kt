@@ -277,6 +277,43 @@ private val V16_THEMES = listOf(
         bgGradient = "",
         contrastOutline = true,
         hueBase = 125f, hueSpan = 20f, huePeriod = 9200, textHuePeriod = 3800
+    ),
+    // ============ V1.8 新增 3 个文字特效主题 ============
+    // 3D 立体文字：多层偏移堆叠 + 背景色相呼吸灯
+    MarqueeTheme(
+        id = "TEXT_3D", label = "3D 立体文字",
+        textColor = "#FFFFFF", textColorEnd = "#8AB4FF",
+        bgColor = "#070912", bgColorEnd = "#0C1330",
+        fontKeyword = "Bold", effect = "TEXT_3D", position = "CENTER",
+        speed = 42, fontSize = 56, gap = 5,
+        textGradient = "#FFFFFF|#8AB4FF|#C4B5FD|#67E8F9",
+        bgGradient = "#4F6EF7|#22D3EE|#A855F7",
+        contrastOutline = true,
+        hueBase = 230f, hueSpan = 130f, huePeriod = 9600, textHuePeriod = 4400
+    ),
+    // 打字机文字：逐字敲出 + 柔和背景呼吸
+    MarqueeTheme(
+        id = "TYPEWRITER", label = "打字机文字",
+        textColor = "#7CFFB2", textColorEnd = "#B9FBC0",
+        bgColor = "#080B14", bgColorEnd = "#101A2E",
+        fontKeyword = "Mono", effect = "TYPEWRITER", position = "CENTER",
+        speed = 38, fontSize = 42, gap = 4,
+        textGradient = "#7CFFB2|#B9FBC0|#E0F7FA|#A5F3FC",
+        bgGradient = "#0F2027|#203A43|#2C5364",
+        contrastOutline = true,
+        hueBase = 150f, hueSpan = 60f, huePeriod = 12000, textHuePeriod = 5200
+    ),
+    // 当前时间背景：实时日期时间星期 + 舒适低饱和配色
+    MarqueeTheme(
+        id = "TIME_BG", label = "当前时间背景",
+        textColor = "#EAF2FF", textColorEnd = "#A5C8FF",
+        bgColor = "#0B1020", bgColorEnd = "#131A38",
+        fontKeyword = "Sans", effect = "TIME_BG", position = "CENTER",
+        speed = 34, fontSize = 44, gap = 4,
+        textGradient = "#EAF2FF|#A5C8FF|#C7D2FE|#93C5FD",
+        bgGradient = "#0B1020|#131A38|#0A1626",
+        contrastOutline = true,
+        hueBase = 215f, hueSpan = 55f, huePeriod = 14000, textHuePeriod = 6800
     )
 )
 
@@ -298,6 +335,9 @@ fun hueBaseForEffect(effect: String): Float = when (effect) {
     "PARTICLES_BG" -> 232f
     "FLOW_BG" -> 240f
     "MATRIX_RAIN_BG" -> 125f
+    "TEXT_3D" -> 230f
+    "TYPEWRITER" -> 150f
+    "TIME_BG" -> 215f
     "HUE_CYCLE" -> -2f  // 特殊值：全色相 0..360 循环一轮（AHK 桌面时钟原版风格）
     else -> -1f
 }
@@ -319,6 +359,9 @@ fun hueSpanForEffect(effect: String): Float = when (effect) {
     "PARTICLES_BG" -> 35f
     "FLOW_BG" -> 120f
     "MATRIX_RAIN_BG" -> 20f
+    "TEXT_3D" -> 130f
+    "TYPEWRITER" -> 60f
+    "TIME_BG" -> 55f
     else -> 0f
 }
 

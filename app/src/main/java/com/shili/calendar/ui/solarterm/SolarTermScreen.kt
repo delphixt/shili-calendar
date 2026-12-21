@@ -35,6 +35,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.shili.calendar.core.CalendarGateway
 import com.shili.calendar.core.TermInfo
@@ -94,14 +95,21 @@ fun SolarTermScreen(gateway: CalendarGateway) {
     Column(Modifier.fillMaxSize().padding(16.dp)) {
         Text("节气查询", style = MaterialTheme.typography.headlineMedium)
         Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Button(onClick = { year-- }) { Text("上一年") }
+            // V1.8 需求1：编辑态隐藏"上一年/下一年"两个宽按钮，把水平空间全部让给输入框，
+            // 保证 4 位年份（如 2026）完整显示。非编辑态才显示翻页按钮。
+            if (!editingYear) {
+                Button(onClick = { year-- }) { Text("上一年") }
+            }
             if (editingYear) {
-                // V1.7：原地输入框 + 显式确定/取消按钮（不依赖任何键盘/焦点事件即可退出）
+                // 原地输入框 + 显式确定/取消按钮（不依赖任何键盘/焦点事件即可退出）
+                // 宽度用 weight(1f) 占满中间；去掉 label（label 会在窄空间把文字挤到只显示一位），
+                // 改用 placeholder，并给输入框一个最小宽度 132.dp 兜底。
                 OutlinedTextField(
                     value = yearInput,
                     onValueChange = { yearInput = it.filter { ch -> ch.isDigit() }.take(4) },
                     modifier = Modifier
                         .weight(1f)
+                        .widthIn(min = 132.dp)
                         .focusRequester(yearFocus)
                         .onKeyEvent { e ->
                             when (e.key) {
@@ -110,9 +118,12 @@ fun SolarTermScreen(gateway: CalendarGateway) {
                                 else -> false
                             }
                         },
-                    label = { Text("年份") },
+                    placeholder = { Text("年份") },
                     singleLine = true,
-                    textStyle = TextStyle(textAlign = TextAlign.Center, fontSize = MaterialTheme.typography.titleLarge.fontSize),
+                    textStyle = TextStyle(
+                        textAlign = TextAlign.Center,
+                        fontSize = MaterialTheme.typography.titleLarge.fontSize
+                    ),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
                     keyboardActions = KeyboardActions(onDone = { commitYear() })
                 )
@@ -140,7 +151,9 @@ fun SolarTermScreen(gateway: CalendarGateway) {
                         }
                 )
             }
-            Button(onClick = { year++ }) { Text("下一年") }
+            if (!editingYear) {
+                Button(onClick = { year++ }) { Text("下一年") }
+            }
         }
         Text(
             "用法：点击中间年份可就地输入，点右侧 ✓ 确定 / ✗ 取消（或键盘回车/Done 提交、Esc 取消）；双击年份返回今年；也可用上/下一年按钮。",
@@ -244,5 +257,17 @@ private fun TermRow(
                 }
             )
         }
+    }
+}
+
+/**
+ * 设计期预览：节气查询（V1.8 年份输入框修复后可直观看到 4 位年份完整显示）。
+ * 纯计算网关无参构造，预览稳定；如需验证编辑态，可在 Android Studio 交互模式点击年份。
+ */
+@Preview(name = "节气查询（年份输入）", showBackground = true, showSystemUi = true)
+@Composable
+private fun SolarTermLocalPreview() {
+    MaterialTheme {
+        SolarTermScreen(gateway = CalendarGateway())
     }
 }

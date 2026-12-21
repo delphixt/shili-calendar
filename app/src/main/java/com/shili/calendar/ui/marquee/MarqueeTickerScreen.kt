@@ -90,6 +90,7 @@ import com.shili.calendar.util.SystemFonts
 import com.shili.calendar.util.fontPathFor
 import com.shili.calendar.util.hueBaseForEffect
 import com.shili.calendar.util.hueSpanForEffect
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -121,21 +122,30 @@ private val EFFECTS = listOf(
     // V1.7 新增 6 个参考 yuemiu 组件的全屏背景特效
     "MESH_GRADIENT" to "动态网格渐变（全屏）", "AURORA_BG" to "极光背景（全屏）",
     "BUBBLE_BG" to "气泡背景（全屏）", "PARTICLES_BG" to "Canvas 粒子（全屏）",
-    "FLOW_BG" to "渐变流动背景（全屏）", "MATRIX_RAIN_BG" to "矩阵雨背景（全屏）"
+    "FLOW_BG" to "渐变流动背景（全屏）", "MATRIX_RAIN_BG" to "矩阵雨背景（全屏）",
+    // V1.8 新增 3 个文字特效（文字本身即主角，背景为动态色相呼吸灯）
+    "TEXT_3D" to "3D 立体文字 + 呼吸灯（全屏）",
+    "TYPEWRITER" to "打字机文字 + 呼吸（全屏）",
+    "TIME_BG" to "当前时间背景（全屏）"
 )
 
-/** 需要全屏特效层的效果 */
+/** 需要全屏特效层的效果（V1.8 追加 3 个文字特效） */
 private val FULLSCREEN_EFFECTS = setOf(
     "AURORA", "NEBULA", "OCEAN", "SUNSET", "MATRIX_RAIN", "NEON_GRID", "PARTICLE", "TWEEN", "HUE_CYCLE",
-    "MESH_GRADIENT", "AURORA_BG", "BUBBLE_BG", "PARTICLES_BG", "FLOW_BG", "MATRIX_RAIN_BG"
+    "MESH_GRADIENT", "AURORA_BG", "BUBBLE_BG", "PARTICLES_BG", "FLOW_BG", "MATRIX_RAIN_BG",
+    "TEXT_3D", "TYPEWRITER", "TIME_BG"
 )
-/** 四种渐变背景 + 粒子/补间/代码雨 + V1.7 六个：文字强制带阴影 */
+/** 四种渐变背景 + 粒子/补间/代码雨 + V1.7 六个 + V1.8 三个：文字强制带阴影 */
 private val SHADOW_EFFECTS = setOf(
     "AURORA", "NEBULA", "OCEAN", "SUNSET", "PARTICLE", "TWEEN", "MATRIX_RAIN", "NEON_GRID",
-    "MESH_GRADIENT", "AURORA_BG", "BUBBLE_BG", "PARTICLES_BG", "FLOW_BG", "MATRIX_RAIN_BG"
+    "MESH_GRADIENT", "AURORA_BG", "BUBBLE_BG", "PARTICLES_BG", "FLOW_BG", "MATRIX_RAIN_BG",
+    "TEXT_3D", "TYPEWRITER", "TIME_BG"
 )
-/** V1.7 矩阵雨背景：纯 ASCII 字符集，禁止日文及类似日文 */
-private const val MATRIX_CHARS = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz<>{}[]()/\\|=+-*\$%&@!?:;."
+/**
+ * V1.8 矩阵雨背景：用户指定字符集（去掉 I/L/O/U/V/W 等易混淆字符与全部日文假名）。
+ * 字符一旦在格子中出现就固定不变，只做原位置淡出——因此不需要频繁换字符。
+ */
+private const val MATRIX_CHARS = "0123456789ABCDEFGHJKMNPQRSTXYZ\$#@%&*"
 /** 代码雨专用：背景纯黑，绝不使用互补浅色 */
 private const val EFFECT_MATRIX_RAIN = "MATRIX_RAIN"
 
@@ -276,6 +286,25 @@ fun MarqueeTickerScreen(
     }
     val fontFamily = remember(settings.marqueeFontPath) { fontFamilyOf(settings.marqueeFontPath) }
 
+    // V1.8 需求：TIME_BG 特效的滚动文字显示"实时日期时间星期"，每秒刷新一次。
+    // 其余特效仍用用户输入的字幕文字，行为完全不变。
+    var nowText by remember { mutableStateOf("") }
+    LaunchedEffect(settings.marqueeEffect) {
+        if (settings.marqueeEffect == "TIME_BG") {
+            val weekdays = arrayOf("一", "二", "三", "四", "五", "六", "日")
+            while (isActive) {
+                val n = java.time.LocalDateTime.now()
+                nowText = "${n.year}年${n.monthValue}月${n.dayOfMonth}日 " +
+                    "星期${weekdays[n.dayOfWeek.value - 1]} " +
+                    "${n.hour.toString().padStart(2, '0')}:${n.minute.toString().padStart(2, '0')}:${n.second.toString().padStart(2, '0')}"
+                delay(1000)
+            }
+        }
+    }
+    val displayText = if (settings.marqueeEffect == "TIME_BG" && nowText.isNotBlank()) {
+        nowText
+    } else settings.marqueeText
+
     // 背景亮度：代码雨=纯黑暗底；其余动态主题为中暗底，文字用亮描边+阴影
     val bgBrightness = if (isMatrixRain) 0f else if (dynamicEnabled) 0.28f else run {
         val colors = if (settings.marqueeBgGradient.isNotBlank()) {
@@ -355,21 +384,21 @@ fun MarqueeTickerScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 TickerText(
-                    settings.marqueeText, settings.marqueeFontSize, textColor, textBrush, fontFamily,
+                    displayText, settings.marqueeFontSize, textColor, textBrush, fontFamily,
                     settings.marqueeEffect, p, Modifier.onSizeChanged { segmentWidth = it.width },
                     if (useContrastFinal) outlineColor else null,
                     if (useContrastFinal) plateColor else null
                 )
                 Spacer(Modifier.width(gapDp))
                 TickerText(
-                    settings.marqueeText, settings.marqueeFontSize, textColor, textBrush, fontFamily,
+                    displayText, settings.marqueeFontSize, textColor, textBrush, fontFamily,
                     settings.marqueeEffect, p, Modifier,
                     if (useContrastFinal) outlineColor else null,
                     if (useContrastFinal) plateColor else null
                 )
                 Spacer(Modifier.width(gapDp))
                 TickerText(
-                    settings.marqueeText, settings.marqueeFontSize, textColor, textBrush, fontFamily,
+                    displayText, settings.marqueeFontSize, textColor, textBrush, fontFamily,
                     settings.marqueeEffect, p, Modifier,
                     if (useContrastFinal) outlineColor else null,
                     if (useContrastFinal) plateColor else null
@@ -442,6 +471,12 @@ private fun BackdropLayer(
         infiniteRepeatable(tween<Float>(12000, easing = LinearEasing), RepeatMode.Restart),
         label = "backdropSlowPhase"
     )
+    // V1.8：矩阵雨背景改为独立的有状态组件（字符固定 + 原位淡出 + 下方出新字符），
+    // 不再与其他背景共用无状态 Canvas——否则每帧重算字符必然闪烁。
+    if (effect == "MATRIX_RAIN_BG") {
+        MatrixRainBackground(modifier)
+        return
+    }
     val measurer = rememberTextMeasurer()
     // 固定伪随机种子：粒子/气泡每帧位置稳定，不会抖动
     val seeds = remember {
@@ -581,37 +616,59 @@ private fun BackdropLayer(
                 }
             }
             "AURORA_BG" -> {
-                // 极光背景：5 层不同时长/位移/旋转的径向光斑 screen 叠加（参考 aurora-background）
+                // V1.8 修正：参考 aurora-background 的 filter: blur(72px) + screen 混合。
+                // Compose Canvas 无直接高斯模糊（minSdk 26 不能用 RenderEffect），
+                // 改用"宽过渡带多色停径向渐变 + 放大光斑 + 低透明度 screen 叠加"模拟朦胧融合：
+                // 每层光斑 5 个色停平滑衰减到透明，层与层大面积重叠自然糊成一团，无硬边。
                 drawRect(brush = Brush.radialGradient(
                     listOf(Color(0xFF0C1330), Color(0xFF05060F)),
                     center = Offset(w * 0.5f, 0f), radius = maxOf(w, h) * 1.25f
                 ), size = size)
                 val t = slow * 6.283f
+                // 5 层：位置/尺寸/漂移相位全部不同，drift 时长各异（乘数 1.0 / 1.4 / 1.15 / 1.7 / 2.1）
                 val auroraLayers = listOf(
-                    floatArrayOf(-0.20f, -0.30f, 0.70f, 0.90f), floatArrayOf(0.85f, -0.10f, 0.60f, 0.80f),
-                    floatArrayOf(0.08f, 0.42f, 0.75f, 0.85f), floatArrayOf(0.96f, 0.72f, 0.55f, 0.70f),
-                    floatArrayOf(0.30f, 0.18f, 0.45f, 0.60f)
+                    floatArrayOf(0.10f, 0.16f, 0.95f, 1.10f), floatArrayOf(0.88f, 0.12f, 0.82f, 1.00f),
+                    floatArrayOf(0.20f, 0.72f, 1.00f, 1.05f), floatArrayOf(0.90f, 0.78f, 0.78f, 0.92f),
+                    floatArrayOf(0.52f, 0.42f, 0.70f, 0.85f)
                 )
                 val auroraColors = listOf(
                     Color(0xFF4F6EF7), Color(0xFF22D3EE), Color(0xFFA855F7),
                     Color(0xFFF472B6), Color(0xFF34D399)
                 )
+                val driftMul = listOf(1.0f, 1.4f, 1.15f, 1.7f, 2.1f)
                 auroraLayers.forEachIndexed { i, a ->
                     val c = auroraColors[i % auroraColors.size]
-                    val ph = t * (1f + i * 0.2f)
-                    val cx = (a[0] + 0.16f * sin(ph + i)) * w
-                    val cy = (a[1] + 0.12f * cos(ph * 0.8f + i)) * h
-                    val rx = a[2] * w * (1f + 0.15f * sin(ph * 0.6f + i))
-                    val ry = a[3] * h
+                    val ph = t / driftMul[i] + i * 1.7f
+                    val cx = (a[0] + 0.18f * sin(ph)) * w
+                    val cy = (a[1] + 0.14f * cos(ph * 0.85f)) * h
+                    val rx = a[2] * w * (1f + 0.18f * sin(ph * 0.6f))
+                    val ry = a[3] * h * (1f + 0.12f * cos(ph * 0.7f))
+                    // 5 色停宽过渡：中心→半透明→更淡→几乎透明→完全透明，模拟高斯模糊的边缘衰减
+                    val softStops = listOf(
+                        c.copy(alpha = 0.46f),
+                        c.copy(alpha = 0.30f),
+                        c.copy(alpha = 0.14f),
+                        c.copy(alpha = 0.05f),
+                        Color.Transparent
+                    )
                     drawOval(
                         brush = Brush.radialGradient(
-                            listOf(c.copy(alpha = 0.72f), Color.Transparent),
-                            center = Offset(cx, cy), radius = maxOf(rx, ry)
+                            softStops, center = Offset(cx, cy), radius = maxOf(rx, ry)
                         ),
                         topLeft = Offset(cx - rx, cy - ry), size = Size(rx * 2f, ry * 2f),
                         blendMode = BlendMode.Screen
                     )
                 }
+                // 整体柔光罩：一层超大范围的低透明渐晕，把 5 层光斑进一步"糊"在一起
+                drawRect(
+                    brush = Brush.radialGradient(
+                        listOf(
+                            Color(0x0A6C8CFF), Color(0x06A855F7), Color.Transparent
+                        ),
+                        center = Offset(w * 0.5f, h * 0.45f), radius = maxOf(w, h)
+                    ),
+                    size = size, blendMode = BlendMode.Screen
+                )
             }
             "BUBBLE_BG" -> {
                 // 气泡背景：从底部升起 + 正弦摇曳 + 高光（参考 bubble-background）
@@ -633,29 +690,42 @@ private fun BackdropLayer(
                 }
             }
             "PARTICLES_BG" -> {
-                // Canvas 粒子：飘动 + 近距离连线（参考 canvas-particles）
+                // V1.8 修正：粒子改为"随机分布 + 各自独立 vx/vy 双向飘动 + 边界反弹"，
+                // Position 完全打散不再规则网格，连线阈值加大→横向/纵向/四周都能连成一团。
+                // 参考 canvas-particles：count/dist/vx,vy 参数同源。
                 drawRect(Color(0xFF0F1117), size = size)
-                val count = 46
-                val pts = (0 until count).map { i ->
+                val count = 64
+                val dist = 150f
+                // 每粒独立伪随机初始位置与速度（含正负方向），用 seeds 做稳定哈希
+                val particles = (0 until count).map { i ->
                     val s = seeds[i % seeds.size]
-                    val x = ((s[0] + slow * (0.15f + s[2] * 0.25f)) % 1f) * w
-                    val y = ((s[1] + slow * (0.12f + s[3] * 0.22f)) % 1f) * h
-                    Offset(x, y)
+                    // 位置：x/y 用不同哈希分量打散，避免规则行列
+                    val px = ((s[0] * 7 + s[2] * 3) % 1f) * w
+                    val py = ((s[1] * 5 + s[3] * 11) % 1f) * h
+                    // 速度：正负方向都有；用三角波来回反弹，避免整体单向漂移成"竖线"
+                    val vx = (if (i % 2 == 0) 1f else -1f) * (0.08f + s[2] * 0.22f)
+                    val vy = (if (i % 3 == 0) 1f else -1f) * (0.06f + s[3] * 0.18f)
+                    // 三角波 0..1..0 实现到边界折返
+                    fun bounce(origin: Float, v: Float, span: Float): Float {
+                        val q = (origin / span + slow * kotlin.math.abs(v) * 2f) % 2f
+                        return (if (q <= 1f) q else 2f - q) * span
+                    }
+                    Offset(bounce(px, vx, w), bounce(py, vy, h))
                 }
-                val linkDist = 110f
+                // 全向近距连线：任意两粒距离 < dist 即连，透明度随距离衰减
                 for (i in 0 until count) {
                     for (j in i + 1 until count) {
-                        val d = kotlin.math.hypot(pts[i].x - pts[j].x, pts[i].y - pts[j].y)
-                        if (d < linkDist) {
+                        val d = kotlin.math.hypot(particles[i].x - particles[j].x, particles[i].y - particles[j].y)
+                        if (d < dist) {
                             drawLine(
-                                color = Color(0xFF6C8CFF).copy(alpha = (1f - d / linkDist) * 0.5f),
-                                start = pts[i], end = pts[j], strokeWidth = 1f
+                                color = Color(0xFF6C8CFF).copy(alpha = (1f - d / dist) * 0.55f),
+                                start = particles[i], end = particles[j], strokeWidth = 1.1f
                             )
                         }
                     }
                 }
-                pts.forEach { p ->
-                    drawCircle(Color(0xFF93A9FF), radius = 2.6f, center = p)
+                particles.forEach { p ->
+                    drawCircle(Color(0xFF93A9FF).copy(alpha = 0.9f), radius = 3f, center = p)
                 }
             }
             "FLOW_BG" -> {
@@ -689,35 +759,146 @@ private fun BackdropLayer(
                     size = size, blendMode = BlendMode.Overlay
                 )
             }
-            "MATRIX_RAIN_BG" -> {
-                // 矩阵雨背景：纯 ASCII 字符下落 + 半透明拖尾（参考 matrix-rain，字符全 ASCII 无日文）
-                drawRect(Color(0xFF02080A), size = size)
-                val step = 22f
-                val cols = (w / step).toInt().coerceAtLeast(1)
-                val frame = (slow * 60f).toInt()   // 字符随帧刷新
-                for (c in 0 until cols) {
-                    val seed = (c * 37) % 23
-                    val speed = 0.5f + (seed % 7) * 0.12f
-                    val pr = (slow * speed + seed / 23f) % 1f
-                    val headY = pr * (h + 160f) - 80f
-                    val trail = 12
-                    for (k in 0 until trail) {
-                        val yy = headY - k * step
-                        if (yy in -step..h) {
-                            val ch = MATRIX_CHARS[(seed + k * 5 + c * 3 + frame) % MATRIX_CHARS.length].toString()
-                            val alpha = 0.88f * (1f - k / trail.toFloat())
-                            val col = if (k == 0) Color(0xFFEAFFE4) else Color(0xFF00FF41)
-                            val cs = TextStyle(
-                                color = col.copy(alpha = alpha),
-                                fontSize = 17.sp, fontFamily = FontFamily.Monospace
-                            )
-                            drawText(measurer.measure(ch, style = cs), topLeft = Offset(c * step, yy))
-                        }
-                    }
+            // ---------- V1.8 新增 3 个文字特效的呼吸灯背景 ----------
+            "TEXT_3D" -> {
+                // 3D 立体文字背景：深色夜幕 + 大范围色相径向光晕随 slow 呼吸（明暗起伏）
+                drawRect(Color(0xFF070912), size = size)
+                val breathe = 0.5f + 0.5f * sin(slow * 6.283f)
+                val c = hsv(hue, 0.72f, 0.92f)
+                drawRect(
+                    brush = Brush.radialGradient(
+                        listOf(
+                            c.copy(alpha = 0.16f + 0.24f * breathe),
+                            c.copy(alpha = 0.05f), Color.Transparent
+                        ),
+                        center = Offset(w * 0.5f, h * 0.5f), radius = maxOf(w, h) * 0.78f
+                    ), size = size, blendMode = BlendMode.Screen
+                )
+                // 左右各一个漂移小光点，增加空间层次
+                for (i in 0 until 2) {
+                    val c2 = hsv(hue + 40f + i * 60f, 0.8f, 0.95f)
+                    val cx = (0.25f + i * 0.5f + 0.12f * sin(slow * 6.283f + i)) * w
+                    val cy = (0.35f + 0.2f * cos(slow * 6.283f + i * 2f)) * h
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            listOf(c2.copy(alpha = 0.22f), Color.Transparent),
+                            center = Offset(cx, cy), radius = h * 0.3f
+                        ), radius = h * 0.3f, center = Offset(cx, cy), blendMode = BlendMode.Screen
+                    )
                 }
+            }
+            "TYPEWRITER" -> {
+                // 打字机背景：柔和色相线性渐变，整体透明度缓慢呼吸（不刺眼，专注文字）
+                drawRect(Color(0xFF080B14), size = size)
+                val breathe = 0.5f + 0.5f * sin(slow * 6.283f)
+                drawRect(
+                    brush = Brush.linearGradient(
+                        listOf(
+                            hsv(hue, 0.50f, 0.20f + 0.14f * breathe),
+                            hsv(hue + 40f, 0.55f, 0.16f),
+                            hsv(hue - 40f, 0.50f, 0.18f + 0.10f * breathe)
+                        ), start = Offset(0f, 0f), end = Offset(w, h)
+                    ), size = size
+                )
+            }
+            "TIME_BG" -> {
+                // 时间背景：舒适深蓝紫底 + 低饱和柔和光晕呼吸，配色克制不喧宾夺主
+                drawRect(
+                    brush = Brush.linearGradient(
+                        listOf(Color(0xFF0B1020), Color(0xFF131A38), Color(0xFF0A1626)),
+                        start = Offset(0f, 0f), end = Offset(w, h)
+                    ), size = size
+                )
+                val breathe = 0.5f + 0.5f * sin(slow * 6.283f)
+                val soft = hsv(hue, 0.35f, 0.55f)
+                drawRect(
+                    brush = Brush.radialGradient(
+                        listOf(
+                            soft.copy(alpha = 0.08f + 0.10f * breathe),
+                            soft.copy(alpha = 0.03f), Color.Transparent
+                        ),
+                        center = Offset(w * 0.5f, h * 0.42f), radius = maxOf(w, h) * 0.82f
+                    ), size = size, blendMode = BlendMode.Screen
+                )
             }
             else -> {
                 // 其它特效沿用外层 Box 的 bgBrush/bgColor（此处不重复绘制）
+            }
+        }
+    }
+}
+
+/**
+ * V1.8 矩阵雨背景（独立有状态组件）——精确复刻参考页 matrix-rain 的语义：
+ *   1) 字符固定：每个"格子"的字符在生成时随机选定一次，之后永不变（不再是每帧乱跳）；
+ *   2) 原位淡出：字符留在原格，随"年龄"按 alpha 衰减到 0 才消失（拖尾）；
+ *   3) 下方出新字符：每列头部按速度逐行下移，进入新行时生成新字符；
+ *   4) 重置概率 Math.random() > .975：头部到底后约 2.5% 概率随机重置，形成错落节奏；
+ *   5) 参数同源参考页：cfg.speed 帧率节流、cfg.density 决定列宽（此处换算为字符间距，V1.8 加大间距）、
+ *      拖尾 alpha 越小越长（此处用 TRAIL_LEN 与衰减曲线控制）。
+ *   字符集仅用 [MATRIX_CHARS]，纯 ASCII 无日文假名。
+ *
+ * 教学注释：Compose 的 Canvas 每帧重绘是无状态的，若用"帧号算字符"必然闪烁；
+ * 这里用 remember 保存每列字符格状态，用 LaunchedEffect 以固定帧率推进 tick，
+ * 字符内容只随 tick 增长而"老化"，不会重新随机——这是"字符固定淡出"的关键。
+ */
+@Composable
+private fun MatrixRainBackground(modifier: Modifier = Modifier) {
+    val measurer = rememberTextMeasurer()
+    // 参考参数：帧率(每秒推进行数上限)、字符间距(px，越大越疏)、拖尾格数(越大越长)
+    val cfgSpeed = 12f
+    val cellStep = 34f          // V1.8：字符间距加大（旧版 22f 太密相互重叠）
+    val trailLen = 16           // 拖尾长度：字符在原位保留 16 帧后完全淡出
+    val fontSize = 24.sp
+
+    var tick by remember { mutableIntStateOf(0) }
+    LaunchedEffect(Unit) {
+        while (isActive) {
+            delay((1000f / cfgSpeed).toLong())
+            tick++
+        }
+    }
+
+    Canvas(modifier) {
+        val w = size.width
+        val h = size.height
+        drawRect(Color(0xFF02080A), size = size)   // 参考页背景 #02080a
+        val cols = (w / cellStep).toInt().coerceAtLeast(1)
+        val rows = (h / cellStep).toInt().coerceAtLeast(1)
+
+        // 用 tick 派生每列状态，全部确定性哈希——不依赖跨帧可变对象，重组/预览都稳定。
+        for (c in 0 until cols) {
+            val seed = (c * 37) % 101
+            // 每列独立速度（行/帧）与相位；整体放慢，符合用户"放慢"要求
+            val speed = 0.22f + (seed % 6) * 0.045f
+            val phase = (seed % 17) / 17f
+            // 头部行位置（浮点）。到底后按 ~2.5% 概率重置：用 (tick+seed) 的确定性"伪随机"模拟
+            // Math.random() > .975 —— 每列每轮到底时是否重置由哈希决定，视觉上错落自然。
+            val cycleLen = rows + trailLen + 4
+            var head = (tick * speed + phase * cycleLen) % cycleLen
+            val resetRoll = ((tick + seed * 13) % 101) / 100f
+            if (head >= rows + trailLen && resetRoll > 0.975f) head = 0f
+            if (head > rows + trailLen) head = rows + trailLen   // 未重置时停在底部等待下轮 roll
+
+            val headRow = head.toInt()
+            // 绘制该列可见的 trailLen 个格子：k=0 为头（最新），k 越大越老
+            for (k in 0 until trailLen) {
+                val row = headRow - k
+                if (row < 0 || row >= rows) continue
+                // 字符固定：只由(列, 行)哈希决定，与 tick/年龄无关——同一格永远是同一字符
+                val ch = MATRIX_CHARS[(seed + row * 7 + c * 3) % MATRIX_CHARS.length].toString()
+                // 年龄衰减：k 越大越淡；曲线用平方让尾部拖得更长更柔和
+                val age = k.toFloat() / trailLen
+                val alpha = (1f - age) * (1f - age)
+                val col = if (k == 0) Color(0xFFEAFFE4) else Color(0xFF00FF41)
+                val cs = TextStyle(
+                    color = col.copy(alpha = alpha * 0.95f),
+                    fontSize = fontSize, fontFamily = FontFamily.Monospace
+                )
+                drawText(
+                    measurer.measure(ch, style = cs),
+                    topLeft = Offset(c * cellStep + 2f, row * cellStep)
+                )
             }
         }
     }
@@ -905,6 +1086,8 @@ private fun TickerText(
         "AURORA", "NEBULA", "OCEAN", "SUNSET", "PARTICLE", "TWEEN", "NEON_GRID",
         "MESH_GRADIENT", "AURORA_BG", "BUBBLE_BG", "PARTICLES_BG", "FLOW_BG" ->
             Shadow(blurRadius = 14f, offset = Offset(0f, 6f), color = Color.Black.copy(alpha = 0.8f))
+        "TEXT_3D", "TYPEWRITER", "TIME_BG" ->
+            Shadow(blurRadius = 10f, offset = Offset(0f, 4f), color = Color.Black.copy(alpha = 0.7f))
         else -> Shadow(blurRadius = 0f)
     }
     val base = TextStyle.Default.copy(
@@ -1000,9 +1183,90 @@ private fun TickerText(
             }
         )
         "TWEEN" -> TweenDecoratedText(text, baseStyle, strokeStyle, plateColor, modifier)
+        "TEXT_3D" -> Extruded3DText(text, baseStyle, strokeStyle, plateColor, modifier)
+        "TYPEWRITER" -> TypewriterText(text, baseStyle, strokeStyle, plateColor, modifier)
+        "TIME_BG" -> TimeText(text, baseStyle, strokeStyle, plateColor, modifier)
         else -> ReadableText(text, baseStyle, strokeStyle, plateColor, modifier)
     }
 }
+
+/**
+ * V1.8 3D 立体文字：参考 text-shadow-3d 的"多层阴影逐级偏移堆叠"。
+ * 从远到近画 N 层，越远越暗，最后画主字；配合背景色相呼吸灯形成立体凸起。
+ */
+@Composable
+private fun Extruded3DText(
+    text: String, mainStyle: TextStyle, strokeStyle: TextStyle?, plateColor: Color?, modifier: Modifier
+) {
+    val depth = 7
+    Box(modifier.drawBehind {
+        if (plateColor != null) {
+            drawRoundRect(color = plateColor, topLeft = Offset.Zero, size = size,
+                cornerRadius = CornerRadius(14.dp.toPx()))
+        }
+    }) {
+        // 从最深一层画到最浅：offset 逐级递减，颜色由暗到亮
+        for (i in depth downTo 1) {
+            val shade = (0.12f + (depth - i) * 0.10f).coerceIn(0f, 1f)
+            Text(
+                text,
+                style = mainStyle.copy(
+                    brush = null,
+                    color = Color.Black.copy(alpha = shade),
+                    shadow = Shadow.None
+                ),
+                maxLines = 1, softWrap = false, overflow = TextOverflow.Visible,
+                modifier = Modifier.offset(x = i.dp, y = i.dp)
+            )
+        }
+        if (strokeStyle != null) {
+            Text(text, style = strokeStyle, maxLines = 1, softWrap = false, overflow = TextOverflow.Visible)
+        }
+        Text(text, style = mainStyle, maxLines = 1, softWrap = false, overflow = TextOverflow.Visible)
+    }
+}
+
+/**
+ * V1.8 打字机文字：参考 typewriter-effect 的 JS 逐字输入/删除循环。
+ * 逐字显示 text，打完后停留，再逐字删除，循环往复；光标用闪烁方块表示。
+ * 打字/删除/停留时长独立，避免与滚动周期同步。
+ */
+@Composable
+private fun TypewriterText(
+    text: String, mainStyle: TextStyle, strokeStyle: TextStyle?, plateColor: Color?, modifier: Modifier
+) {
+    var shown by remember { mutableIntStateOf(0) }
+    var deleting by remember { mutableStateOf(false) }
+    var caretVisible by remember { mutableStateOf(true) }
+    LaunchedEffect(text) {
+        while (isActive) {
+            if (!deleting) {
+                while (shown < text.length) {
+                    delay(110); shown++
+                }
+                delay(1600); deleting = true           // 打完停留 1.6s 再删
+            } else {
+                while (shown > 0) {
+                    delay(55); shown--
+                }
+                delay(500); deleting = false           // 删完停顿 0.5s 再重现
+            }
+        }
+    }
+    LaunchedEffect(Unit) {
+        while (isActive) {
+            delay(500); caretVisible = !caretVisible   // 光标 0.5s 闪烁
+        }
+    }
+    val visible = text.take(shown) + if (caretVisible) "▌" else ""
+    ReadableText(visible, mainStyle, strokeStyle, plateColor, modifier)
+}
+
+/** V1.8 时间文字：实时日期时间星期，用常规可读渲染（配色由主题 textGradient + 阴影承担） */
+@Composable
+private fun TimeText(
+    text: String, mainStyle: TextStyle, strokeStyle: TextStyle?, plateColor: Color?, modifier: Modifier
+) = ReadableText(text, mainStyle, strokeStyle, plateColor, modifier)
 
 /**
  * 补间动画文字：alpha / scale / rotate / translate 四类补间，
@@ -1293,5 +1557,52 @@ private fun TickerTextPreview() {
                 effect = "NEON", progress = 0f
             )
         }
+    }
+}
+
+/** V1.8 预览：3 个新文字特效（3D 立体 / 打字机 / 实时时间样式）。 */
+@Preview(name = "V1.8 新文字特效", showBackground = true, widthDp = 420)
+@Composable
+private fun NewTextEffectsPreview() {
+    ShiLiTheme {
+        Column(
+            Modifier.fillMaxWidth().background(Color(0xFF0A0E1A)).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(20.dp)
+        ) {
+            val g = hueGradient(230f, 4, 30f, 0.85f, 0.95f)
+            Text("3D 立体文字 + 呼吸灯", color = Color.White, style = MaterialTheme.typography.labelMedium)
+            TickerText("时历 3D", 40, Color.White, Brush.linearGradient(g), FontFamily.Default,
+                "TEXT_3D", 0f, contrastColor = Color.Black.copy(alpha = 0.4f))
+            Text("打字机文字 + 呼吸", color = Color.White, style = MaterialTheme.typography.labelMedium)
+            TickerText("时历 · 逐字敲出", 32, Color(0xFF7CFFB2), null, FontFamily.Monospace,
+                "TYPEWRITER", 0f)
+            Text("当前时间背景", color = Color.White, style = MaterialTheme.typography.labelMedium)
+            TickerText("2026年12月21日 星期一 15:52:00", 28, Color(0xFFEAF2FF), null, FontFamily.Default,
+                "TIME_BG", 0f)
+        }
+    }
+}
+
+/** V1.8 预览：矩阵雨背景（字符固定 + 原位淡出，纯 ASCII）。 */
+@Preview(name = "V1.8 矩阵雨背景", showBackground = true, widthDp = 320, heightDp = 420)
+@Composable
+private fun MatrixRainPreview() {
+    ShiLiTheme { MatrixRainBackground(Modifier.fillMaxSize()) }
+}
+
+/** V1.8 预览：Canvas 粒子（四周连线成团）与极光背景（朦胧混合）。 */
+@Preview(name = "V1.8 Canvas粒子背景", showBackground = true, widthDp = 320, heightDp = 240)
+@Composable
+private fun ParticlesBgPreview() {
+    ShiLiTheme {
+        BackdropLayer("PARTICLES_BG", 232f, 0.3f, hueGradient(232f, 6, 45f, 0.9f, 0.98f), Modifier.fillMaxSize())
+    }
+}
+
+@Preview(name = "V1.8 极光背景（朦胧）", showBackground = true, widthDp = 320, heightDp = 240)
+@Composable
+private fun AuroraBgPreview() {
+    ShiLiTheme {
+        BackdropLayer("AURORA_BG", 170f, 0.4f, hueGradient(170f, 6, 45f, 0.9f, 0.98f), Modifier.fillMaxSize())
     }
 }
