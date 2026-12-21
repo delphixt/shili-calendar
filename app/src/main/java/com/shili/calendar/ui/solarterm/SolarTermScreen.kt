@@ -16,6 +16,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -23,7 +25,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.key
@@ -65,30 +66,29 @@ fun SolarTermScreen(gateway: CalendarGateway) {
         terms = withContext(Dispatchers.Default) { gateway.termList(year) }
     }
 
-    // V1.5 需求5：年份"原地输入"——点击年份就地变输入框，回车/失焦确认，Esc 取消
-    // V1.6 需求2 修复"点击后闪一下无法输入"：
-    //   根因是 OutlinedTextField 刚进入组合时 onFocusChanged 会先回调一次 isFocused=false，
-    //   旧代码立即 commitYear() 把 editingYear 关掉，输入框一帧即消失。
-    //   修复：加 hasFocused 守卫——只有"真正拿到过焦点"之后的失焦才算确认。
+    // V1.7 需求1：年份"原地输入"——点击年份就地变输入框，确认/取消均可退出编辑态。
+    // 历史问题回顾：
+    //   V1.6 用 hasFocused 守卫修复"闪一下"，但仍只靠 onKeyEvent(Enter/Esc) + onDone 提交。
+    //   真机上软键盘的 Done/Esc 不产生硬件 KeyEvent，onFocusChanged 失焦又可能与按钮点击竞态，
+    //   导致"进入输入后回车/Done/Esc 都退不出"。
+    // V1.7 彻底改法：
+    //   1) 增加显式"确定/取消"两个 IconButton，点击必然退出（100% 可靠，不依赖任何键盘/焦点事件）；
+    //   2) 移除 onFocusChanged 失焦自动提交（竞态根源），改为只有点按钮/键盘才提交；
+    //   3) commitYear 去掉 editingYear 守卫，重复调用幂等；
+    //   4) 仍保留 Enter/Done 提交、Esc 取消，作为键盘快捷方式。
     var editingYear by remember { mutableStateOf(false) }
     var yearInput by remember { mutableStateOf("") }
-    var hasFocused by remember { mutableStateOf(false) }
     val yearFocus = remember { FocusRequester() }
 
     LaunchedEffect(editingYear) {
-        if (editingYear) {
-            hasFocused = false
-            yearFocus.requestFocus()
-        }
+        if (editingYear) yearFocus.requestFocus()
     }
     fun commitYear(cancel: Boolean = false) {
-        if (!editingYear) return          // 防止重复提交 / 失焦回调二次触发
         if (!cancel) {
             val parsed = yearInput.toIntOrNull()
             if (parsed != null && parsed in 1..9999) year = parsed
         }
-        editingYear = false
-        hasFocused = false
+        editingYear = false   // 无条件退出，幂等
     }
 
     Column(Modifier.fillMaxSize().padding(16.dp)) {
@@ -96,20 +96,13 @@ fun SolarTermScreen(gateway: CalendarGateway) {
         Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Button(onClick = { year-- }) { Text("上一年") }
             if (editingYear) {
-                // 原地输入框：宽度固定、居中、纯数字键盘，回车确认，失焦确认
+                // V1.7：原地输入框 + 显式确定/取消按钮（不依赖任何键盘/焦点事件即可退出）
                 OutlinedTextField(
                     value = yearInput,
                     onValueChange = { yearInput = it.filter { ch -> ch.isDigit() }.take(4) },
                     modifier = Modifier
                         .weight(1f)
                         .focusRequester(yearFocus)
-                        .onFocusChanged { state ->
-                            if (state.isFocused) {
-                                hasFocused = true
-                            } else if (hasFocused && editingYear) {
-                                commitYear()   // 曾聚焦过再失焦，才是真正的"点空白处确认"
-                            }
-                        }
                         .onKeyEvent { e ->
                             when (e.key) {
                                 Key.Enter -> { commitYear(); true }
@@ -123,6 +116,12 @@ fun SolarTermScreen(gateway: CalendarGateway) {
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
                     keyboardActions = KeyboardActions(onDone = { commitYear() })
                 )
+                IconButton(onClick = { commitYear() }) {
+                    Icon(Icons.Filled.Check, contentDescription = "确定年份")
+                }
+                IconButton(onClick = { commitYear(cancel = true) }) {
+                    Icon(Icons.Filled.Close, contentDescription = "取消输入")
+                }
             } else {
                 Text(
                     "  $year 年  ",
@@ -144,7 +143,7 @@ fun SolarTermScreen(gateway: CalendarGateway) {
             Button(onClick = { year++ }) { Text("下一年") }
         }
         Text(
-            "用法：点击中间年份可就地输入（回车或点空白处确认，Esc 取消）；双击年份返回今年；也可用上/下一年按钮。",
+            "用法：点击中间年份可就地输入，点右侧 ✓ 确定 / ✗ 取消（或键盘回车/Done 提交、Esc 取消）；双击年份返回今年；也可用上/下一年按钮。",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(top = 2.dp)

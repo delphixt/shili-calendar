@@ -204,6 +204,79 @@ private val V16_THEMES = listOf(
         bgGradient = "#04060F|#0A1030|#1A0B3A",
         contrastOutline = true,
         hueBase = 190f, hueSpan = 70f, huePeriod = 7000, textHuePeriod = 3300
+    ),
+    // ============ V1.7 新增 6 个参考 yuemiu 组件的全屏背景特效 ============
+    // 动态网格渐变
+    MarqueeTheme(
+        id = "MESH_GRADIENT", label = "动态网格渐变",
+        textColor = "#FFFFFF", textColorEnd = "#F8BBD0",
+        bgColor = "#0A0D16", bgColorEnd = "#161029",
+        fontKeyword = "Sans", effect = "MESH_GRADIENT", position = "CENTER",
+        speed = 52, fontSize = 46, gap = 4,
+        textGradient = "#FFFFFF|#A5F3FC|#F8BBD0|#C4B5FD",
+        bgGradient = "#7C3AED|#06B6D4|#F59E0B|#10B981|#F472B6",
+        contrastOutline = true,
+        hueBase = 265f, hueSpan = 95f, huePeriod = 9800, textHuePeriod = 4300
+    ),
+    // 极光背景（yuemiu 原版配色）
+    MarqueeTheme(
+        id = "AURORA_BG", label = "极光背景",
+        textColor = "#FFFFFF", textColorEnd = "#A5F3FC",
+        bgColor = "#05060F", bgColorEnd = "#0C1330",
+        fontKeyword = "Sans", effect = "AURORA_BG", position = "CENTER",
+        speed = 48, fontSize = 48, gap = 4,
+        textGradient = "#FFFFFF|#A5F3FC|#C4B5FD|#F9A8D4",
+        bgGradient = "#4F6EF7|#22D3EE|#A855F7|#F472B6|#34D399",
+        contrastOutline = true,
+        hueBase = 170f, hueSpan = 110f, huePeriod = 14200, textHuePeriod = 5600
+    ),
+    // 气泡背景
+    MarqueeTheme(
+        id = "BUBBLE_BG", label = "气泡背景",
+        textColor = "#FFFFFF", textColorEnd = "#BBDEFB",
+        bgColor = "#0E1A3A", bgColorEnd = "#0B2A4A",
+        fontKeyword = "Sans", effect = "BUBBLE_BG", position = "CENTER",
+        speed = 42, fontSize = 46, gap = 4,
+        textGradient = "#FFFFFF|#BBDEFB|#B3E5FC|#E1F5FE",
+        bgGradient = "#0E1A3A|#0B2A4A|#1565C0",
+        contrastOutline = true,
+        hueBase = 205f, hueSpan = 40f, huePeriod = 15200, textHuePeriod = 6200
+    ),
+    // Canvas 粒子
+    MarqueeTheme(
+        id = "PARTICLES_BG", label = "Canvas 粒子",
+        textColor = "#FFFFFF", textColorEnd = "#93A9FF",
+        bgColor = "#0F1117", bgColorEnd = "#171A24",
+        fontKeyword = "Mono", effect = "PARTICLES_BG", position = "CENTER",
+        speed = 55, fontSize = 46, gap = 4,
+        textGradient = "#FFFFFF|#93A9FF|#B0BEC5|#8C9EFF",
+        bgGradient = "#0F1117|#171A24|#1C2140",
+        contrastOutline = true,
+        hueBase = 232f, hueSpan = 35f, huePeriod = 8800, textHuePeriod = 4100
+    ),
+    // 渐变流动背景
+    MarqueeTheme(
+        id = "FLOW_BG", label = "渐变流动背景",
+        textColor = "#FFFFFF", textColorEnd = "#FDE68A",
+        bgColor = "#0F1117", bgColorEnd = "#1A1030",
+        fontKeyword = "Sans", effect = "FLOW_BG", position = "CENTER",
+        speed = 58, fontSize = 48, gap = 5,
+        textGradient = "#FFFFFF|#FDE68A|#F9A8D4|#A5F3FC",
+        bgGradient = "#4F6EF7|#F74F9E|#22D3EE|#FBBF24",
+        contrastOutline = true,
+        hueBase = 240f, hueSpan = 120f, huePeriod = 10400, textHuePeriod = 4900
+    ),
+    // 矩阵雨背景（纯 ASCII）
+    MarqueeTheme(
+        id = "MATRIX_RAIN_BG", label = "矩阵雨背景",
+        textColor = "#00FF41", textColorEnd = "#C8FFD4",
+        bgColor = "#02080A", bgColorEnd = "#000000",
+        fontKeyword = "Mono", effect = "MATRIX_RAIN_BG", position = "CENTER",
+        speed = 60, fontSize = 48, gap = 4,
+        textGradient = "#00FF41|#C8FFD4|#39FF14|#EAFFE4",
+        bgGradient = "",
+        contrastOutline = true,
+        hueBase = 125f, hueSpan = 20f, huePeriod = 9200, textHuePeriod = 3800
     )
 )
 
@@ -219,6 +292,12 @@ fun hueBaseForEffect(effect: String): Float = when (effect) {
     "PARTICLE" -> 205f
     "TWEEN" -> 315f
     "NEON_GRID" -> 190f
+    "MESH_GRADIENT" -> 265f
+    "AURORA_BG" -> 170f
+    "BUBBLE_BG" -> 205f
+    "PARTICLES_BG" -> 232f
+    "FLOW_BG" -> 240f
+    "MATRIX_RAIN_BG" -> 125f
     "HUE_CYCLE" -> -2f  // 特殊值：全色相 0..360 循环一轮（AHK 桌面时钟原版风格）
     else -> -1f
 }
@@ -234,6 +313,12 @@ fun hueSpanForEffect(effect: String): Float = when (effect) {
     "PARTICLE" -> 155f
     "TWEEN" -> 125f
     "NEON_GRID" -> 70f
+    "MESH_GRADIENT" -> 95f
+    "AURORA_BG" -> 110f
+    "BUBBLE_BG" -> 40f
+    "PARTICLES_BG" -> 35f
+    "FLOW_BG" -> 120f
+    "MATRIX_RAIN_BG" -> 20f
     else -> 0f
 }
 

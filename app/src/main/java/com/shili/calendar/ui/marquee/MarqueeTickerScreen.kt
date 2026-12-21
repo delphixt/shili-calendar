@@ -114,20 +114,28 @@ private val EFFECTS = listOf(
     "GLITCH" to "故障色差（Glitch）", "MATRIX" to "数字雨（Matrix）",
     "HOLOGRAM" to "全息投影（Hologram）", "LASER" to "激光扫掠（Laser）",
     "HUE_CYCLE" to "动态色相渐变（桌面时钟风格）",
-    "AURORA" to "极光流光背景（光斑）", "NEBULA" to "深空星云（线性渐变）",
+    "AURORA" to "极光全色域（光斑）", "NEBULA" to "深空星云（线性渐变）",
     "OCEAN" to "碧海流光（扫描渐变）", "SUNSET" to "落日余晖（径向渐变）",
     "MATRIX_RAIN" to "黑客代码雨（全屏）", "NEON_GRID" to "霓虹矩阵光晕（全屏）",
-    "PARTICLE" to "粒子星爆（全屏）", "TWEEN" to "补间律动（全屏）"
+    "PARTICLE" to "粒子星爆（全屏）", "TWEEN" to "补间律动（全屏）",
+    // V1.7 新增 6 个参考 yuemiu 组件的全屏背景特效
+    "MESH_GRADIENT" to "动态网格渐变（全屏）", "AURORA_BG" to "极光背景（全屏）",
+    "BUBBLE_BG" to "气泡背景（全屏）", "PARTICLES_BG" to "Canvas 粒子（全屏）",
+    "FLOW_BG" to "渐变流动背景（全屏）", "MATRIX_RAIN_BG" to "矩阵雨背景（全屏）"
 )
 
 /** 需要全屏特效层的效果 */
 private val FULLSCREEN_EFFECTS = setOf(
-    "AURORA", "NEBULA", "OCEAN", "SUNSET", "MATRIX_RAIN", "NEON_GRID", "PARTICLE", "TWEEN", "HUE_CYCLE"
+    "AURORA", "NEBULA", "OCEAN", "SUNSET", "MATRIX_RAIN", "NEON_GRID", "PARTICLE", "TWEEN", "HUE_CYCLE",
+    "MESH_GRADIENT", "AURORA_BG", "BUBBLE_BG", "PARTICLES_BG", "FLOW_BG", "MATRIX_RAIN_BG"
 )
-/** 四种渐变背景 + 粒子/补间/代码雨：文字强制带阴影 */
+/** 四种渐变背景 + 粒子/补间/代码雨 + V1.7 六个：文字强制带阴影 */
 private val SHADOW_EFFECTS = setOf(
-    "AURORA", "NEBULA", "OCEAN", "SUNSET", "PARTICLE", "TWEEN", "MATRIX_RAIN", "NEON_GRID"
+    "AURORA", "NEBULA", "OCEAN", "SUNSET", "PARTICLE", "TWEEN", "MATRIX_RAIN", "NEON_GRID",
+    "MESH_GRADIENT", "AURORA_BG", "BUBBLE_BG", "PARTICLES_BG", "FLOW_BG", "MATRIX_RAIN_BG"
 )
+/** V1.7 矩阵雨背景：纯 ASCII 字符集，禁止日文及类似日文 */
+private const val MATRIX_CHARS = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz<>{}[]()/\\|=+-*\$%&@!?:;."
 /** 代码雨专用：背景纯黑，绝不使用互补浅色 */
 private const val EFFECT_MATRIX_RAIN = "MATRIX_RAIN"
 
@@ -408,12 +416,15 @@ fun MarqueeTickerScreen(
 }
 
 /**
- * 背景层 V1.6：四种渐变方式彼此独立，彻底解决"四个主题一个样"：
- *   - NEBULA 线性渐变 LinearGradient（斜向多色 + 星点闪烁）
- *   - SUNSET 径向渐变 RadialGradient（底部中心亮点向外晕开）
- *   - OCEAN  扫描渐变 SweepGradient（绕中心旋转的光轮）
- *   - AURORA 流光极光（多层径向光斑 + screen 混合 + 漂移，参考 yuemiu 极光组件）
- *   - MATRIX_RAIN 纯黑底，不使用互补浅色，保证黑客观感
+ * 背景层 V1.7：四种渐变方式彼此独立 + 6 个参考 yuemiu 组件的新特效：
+ *   - NEBULA 线性渐变 / SUNSET 径向渐变 / OCEAN 扫描渐变 / AURORA 流光极光（V1.6）
+ *   - MATRIX_RAIN 纯黑底（V1.6）
+ *   - MESH_GRADIENT 动态网格渐变：6 色团块变形漂移 + screen + 噪点
+ *   - AURORA_BG 极光背景：5 层椭圆光斑 screen 混合漂移
+ *   - BUBBLE_BG 气泡背景：底部升起 + 正弦摇曳 + 高光
+ *   - PARTICLES_BG Canvas 粒子：飘动 + 近距连线
+ *   - FLOW_BG 渐变流动：多层渐变流动 + 扫描高光
+ *   - MATRIX_RAIN_BG 矩阵雨：纯 ASCII 字符下落 + 拖尾
  * 全部不绘制任何横向/纵向"条状传送带"。
  */
 @Composable
@@ -424,6 +435,23 @@ private fun BackdropLayer(
     textColors: List<Color>,
     modifier: Modifier = Modifier
 ) {
+    // V1.7：慢速相位（12s 循环）供气泡/粒子/网格/流动/矩阵雨使用，与文字滚动周期解耦
+    val slowTransition = rememberInfiniteTransition(label = "backdropSlow")
+    val slow by slowTransition.animateFloat(
+        0f, 1f,
+        infiniteRepeatable(tween<Float>(12000, easing = LinearEasing), RepeatMode.Restart),
+        label = "backdropSlowPhase"
+    )
+    val measurer = rememberTextMeasurer()
+    // 固定伪随机种子：粒子/气泡每帧位置稳定，不会抖动
+    val seeds = remember {
+        List(72) { i ->
+            floatArrayOf(
+                ((i * 37) % 100) / 100f, ((i * 61) % 100) / 100f,
+                ((i * 89) % 100) / 100f, ((i * 113) % 100) / 100f
+            )
+        }
+    }
     Canvas(modifier) {
         val w = size.width
         val h = size.height
@@ -515,6 +543,178 @@ private fun BackdropLayer(
                     ),
                     radius = maxOf(w, h) * 0.7f, center = Offset(w * 0.5f, h * 0.5f)
                 )
+            }
+            // ---------- V1.7 新增 6 个 yuemiu 参考特效 ----------
+            "MESH_GRADIENT" -> {
+                // 动态网格渐变：6 色团块变形漂移 + screen 混合 + 噪点纹理（参考 animated-mesh-gradient）
+                drawRect(Color(0xFF0A0D16), size = size)
+                val t = slow * 6.283f
+                val meshColors = listOf(
+                    hsv(265f, 0.82f, 0.92f), hsv(190f, 0.85f, 0.90f), hsv(28f, 0.88f, 0.92f),
+                    hsv(158f, 0.78f, 0.85f), hsv(320f, 0.80f, 0.92f), hsv(215f, 0.82f, 0.90f)
+                )
+                val meshPos = listOf(
+                    floatArrayOf(-0.12f, -0.18f, 0.58f), floatArrayOf(0.70f, -0.10f, 0.55f),
+                    floatArrayOf(0.18f, 0.70f, 0.60f), floatArrayOf(0.76f, 0.68f, 0.50f),
+                    floatArrayOf(0.36f, -0.20f, 0.48f), floatArrayOf(-0.08f, 0.84f, 0.46f)
+                )
+                meshPos.forEachIndexed { i, a ->
+                    val c = meshColors[i % meshColors.size]
+                    val cx = (a[0] + 0.10f * sin(t + i * 1.1f)) * w
+                    val cy = (a[1] + 0.09f * cos(t * 0.9f + i * 0.8f)) * h
+                    val rr = a[2] * maxOf(w, h) * (1f + 0.16f * sin(t * 0.7f + i))
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            listOf(c.copy(alpha = 0.80f), c.copy(alpha = 0.28f), Color.Transparent),
+                            center = Offset(cx, cy), radius = rr
+                        ),
+                        radius = rr, center = Offset(cx, cy), blendMode = BlendMode.Screen
+                    )
+                }
+                // SVG feTurbulence 噪点的轻量替代：散布半透明细点
+                for (i in 0 until 160) {
+                    val s = seeds[i % seeds.size]
+                    drawCircle(
+                        color = Color.White.copy(alpha = 0.06f), radius = 1.2f,
+                        center = Offset(s[0] * w, s[1] * h)
+                    )
+                }
+            }
+            "AURORA_BG" -> {
+                // 极光背景：5 层不同时长/位移/旋转的径向光斑 screen 叠加（参考 aurora-background）
+                drawRect(brush = Brush.radialGradient(
+                    listOf(Color(0xFF0C1330), Color(0xFF05060F)),
+                    center = Offset(w * 0.5f, 0f), radius = maxOf(w, h) * 1.25f
+                ), size = size)
+                val t = slow * 6.283f
+                val auroraLayers = listOf(
+                    floatArrayOf(-0.20f, -0.30f, 0.70f, 0.90f), floatArrayOf(0.85f, -0.10f, 0.60f, 0.80f),
+                    floatArrayOf(0.08f, 0.42f, 0.75f, 0.85f), floatArrayOf(0.96f, 0.72f, 0.55f, 0.70f),
+                    floatArrayOf(0.30f, 0.18f, 0.45f, 0.60f)
+                )
+                val auroraColors = listOf(
+                    Color(0xFF4F6EF7), Color(0xFF22D3EE), Color(0xFFA855F7),
+                    Color(0xFFF472B6), Color(0xFF34D399)
+                )
+                auroraLayers.forEachIndexed { i, a ->
+                    val c = auroraColors[i % auroraColors.size]
+                    val ph = t * (1f + i * 0.2f)
+                    val cx = (a[0] + 0.16f * sin(ph + i)) * w
+                    val cy = (a[1] + 0.12f * cos(ph * 0.8f + i)) * h
+                    val rx = a[2] * w * (1f + 0.15f * sin(ph * 0.6f + i))
+                    val ry = a[3] * h
+                    drawOval(
+                        brush = Brush.radialGradient(
+                            listOf(c.copy(alpha = 0.72f), Color.Transparent),
+                            center = Offset(cx, cy), radius = maxOf(rx, ry)
+                        ),
+                        topLeft = Offset(cx - rx, cy - ry), size = Size(rx * 2f, ry * 2f),
+                        blendMode = BlendMode.Screen
+                    )
+                }
+            }
+            "BUBBLE_BG" -> {
+                // 气泡背景：从底部升起 + 正弦摇曳 + 高光（参考 bubble-background）
+                drawRect(brush = Brush.linearGradient(
+                    listOf(Color(0xFF0E1A3A), Color(0xFF0B2A4A)),
+                    start = Offset(0f, 0f), end = Offset(0f, h)
+                ), size = size)
+                for (i in 0 until 30) {
+                    val s = seeds[i % seeds.size]
+                    val r = 8f + s[2] * 26f
+                    val speed = 0.30f + s[3] * 0.70f
+                    val travel = ((slow * speed + s[1]) % 1f) * (h + 2 * r)
+                    val cy = h + r - travel
+                    val wobble = sin(slow * 6.283f * 2f + s[0] * 6.283f) * (10f + s[0] * 22f)
+                    val cx = s[0] * w + wobble
+                    drawCircle(Color(0x148CBEFF), radius = r, center = Offset(cx, cy))
+                    drawCircle(Color(0x80AAD2FF), radius = r, center = Offset(cx, cy), style = CanvasStroke(width = 1.2f))
+                    drawCircle(Color(0xB3FFFFFF), radius = r * 0.18f, center = Offset(cx - r * 0.35f, cy - r * 0.35f))
+                }
+            }
+            "PARTICLES_BG" -> {
+                // Canvas 粒子：飘动 + 近距离连线（参考 canvas-particles）
+                drawRect(Color(0xFF0F1117), size = size)
+                val count = 46
+                val pts = (0 until count).map { i ->
+                    val s = seeds[i % seeds.size]
+                    val x = ((s[0] + slow * (0.15f + s[2] * 0.25f)) % 1f) * w
+                    val y = ((s[1] + slow * (0.12f + s[3] * 0.22f)) % 1f) * h
+                    Offset(x, y)
+                }
+                val linkDist = 110f
+                for (i in 0 until count) {
+                    for (j in i + 1 until count) {
+                        val d = kotlin.math.hypot(pts[i].x - pts[j].x, pts[i].y - pts[j].y)
+                        if (d < linkDist) {
+                            drawLine(
+                                color = Color(0xFF6C8CFF).copy(alpha = (1f - d / linkDist) * 0.5f),
+                                start = pts[i], end = pts[j], strokeWidth = 1f
+                            )
+                        }
+                    }
+                }
+                pts.forEach { p ->
+                    drawCircle(Color(0xFF93A9FF), radius = 2.6f, center = p)
+                }
+            }
+            "FLOW_BG" -> {
+                // 渐变流动背景：多层渐变随相位流动 + 旋转扫描高光（参考 gradient-flow-background）
+                drawRect(Color(0xFF0F1117), size = size)
+                val t = slow
+                val flowColors = listOf(
+                    hsv(230f, 0.90f, 0.95f), hsv(320f, 0.88f, 0.94f), hsv(190f, 0.88f, 0.92f),
+                    hsv(45f, 0.85f, 0.94f), hsv(230f, 0.90f, 0.95f)
+                )
+                val startX = (sin(t * 6.283f) * 0.25f) * w
+                drawRect(
+                    brush = Brush.linearGradient(
+                        flowColors,
+                        start = Offset(startX - w, 0f), end = Offset(startX + w * 2f, h)
+                    ),
+                    size = size, alpha = 0.78f
+                )
+                val hc = Offset(
+                    w * (0.3f + 0.4f * sin(t * 6.283f)),
+                    h * (0.3f + 0.4f * cos(t * 6.283f))
+                )
+                drawRect(
+                    brush = Brush.sweepGradient(
+                        listOf(
+                            Color.Transparent, Color.White.copy(alpha = 0.10f),
+                            Color.White.copy(alpha = 0.35f), Color.White.copy(alpha = 0.10f),
+                            Color.Transparent
+                        ), center = hc
+                    ),
+                    size = size, blendMode = BlendMode.Overlay
+                )
+            }
+            "MATRIX_RAIN_BG" -> {
+                // 矩阵雨背景：纯 ASCII 字符下落 + 半透明拖尾（参考 matrix-rain，字符全 ASCII 无日文）
+                drawRect(Color(0xFF02080A), size = size)
+                val step = 22f
+                val cols = (w / step).toInt().coerceAtLeast(1)
+                val frame = (slow * 60f).toInt()   // 字符随帧刷新
+                for (c in 0 until cols) {
+                    val seed = (c * 37) % 23
+                    val speed = 0.5f + (seed % 7) * 0.12f
+                    val pr = (slow * speed + seed / 23f) % 1f
+                    val headY = pr * (h + 160f) - 80f
+                    val trail = 12
+                    for (k in 0 until trail) {
+                        val yy = headY - k * step
+                        if (yy in -step..h) {
+                            val ch = MATRIX_CHARS[(seed + k * 5 + c * 3 + frame) % MATRIX_CHARS.length].toString()
+                            val alpha = 0.88f * (1f - k / trail.toFloat())
+                            val col = if (k == 0) Color(0xFFEAFFE4) else Color(0xFF00FF41)
+                            val cs = TextStyle(
+                                color = col.copy(alpha = alpha),
+                                fontSize = 17.sp, fontFamily = FontFamily.Monospace
+                            )
+                            drawText(measurer.measure(ch, style = cs), topLeft = Offset(c * step, yy))
+                        }
+                    }
+                }
             }
             else -> {
                 // 其它特效沿用外层 Box 的 bgBrush/bgColor（此处不重复绘制）
@@ -701,7 +901,9 @@ private fun TickerText(
         "MATRIX" -> Shadow(blurRadius = 14f, color = Color(0xFF39FF14))
         "SHADOW" -> Shadow(blurRadius = 8f, offset = Offset(8f, 8f), color = Color.Black.copy(alpha = 0.85f))
         EFFECT_MATRIX_RAIN -> Shadow(blurRadius = 16f, color = Color(0xFF39FF14).copy(alpha = 0.9f))
-        "AURORA", "NEBULA", "OCEAN", "SUNSET", "PARTICLE", "TWEEN", "NEON_GRID" ->
+        "MATRIX_RAIN_BG" -> Shadow(blurRadius = 16f, color = Color(0xFF00FF41).copy(alpha = 0.9f))
+        "AURORA", "NEBULA", "OCEAN", "SUNSET", "PARTICLE", "TWEEN", "NEON_GRID",
+        "MESH_GRADIENT", "AURORA_BG", "BUBBLE_BG", "PARTICLES_BG", "FLOW_BG" ->
             Shadow(blurRadius = 14f, offset = Offset(0f, 6f), color = Color.Black.copy(alpha = 0.8f))
         else -> Shadow(blurRadius = 0f)
     }
