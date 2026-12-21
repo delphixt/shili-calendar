@@ -74,17 +74,18 @@ fun LunarSolarScreen(gateway: CalendarGateway) {
         var lunarDetail by remember { mutableStateOf<DateDetail?>(null) }
         var lunarError by remember { mutableStateOf("") }
 
-        // 需求3：所选月不是闰月时，闰月开关自动关闭。
-        // 监听 ly/lm 变化：只要该年不存在"该月的闰月"，就自动把 leap 置为 false。
-        LaunchedEffect(ly, lm) {
-            if (leap) {
-                val y = ly.toIntOrNull()
-                val m = lm.toIntOrNull()?.let { kotlin.math.abs(it) }
-                if (y == null || m == null || m !in 1..12 || !gateway.hasLeapMonth(y, m)) {
-                    leap = false
-                }
-            }
-        }
+        // V1.6 需求1：闰月开关"立即"自动关闭——
+        // 关键：开关的显示状态不再是裸 leap，而是 leap && leapAllowed（派生状态）。
+        // 只要所选年/月无闰月，leapAllowed=false，开关当帧即为关闭，用户点开也立刻弹回；
+        // 不依赖 LaunchedEffect 的异步时机（那一帧延迟正是用户看到的"还要等"）。
+        val lunarYearInt = ly.toIntOrNull()
+        val lunarMonthInt = lm.toIntOrNull()?.let { kotlin.math.abs(it) }
+        val leapAllowed = lunarYearInt != null && lunarYearInt in YEAR_FROM..YEAR_TO &&
+            lunarMonthInt != null && lunarMonthInt in 1..12 &&
+            gateway.hasLeapMonth(lunarYearInt, lunarMonthInt)
+        val leapEffective = leap && leapAllowed
+        // 兜底：一旦不允许闰月，把内部状态也归零，避免日后月份变合法时开关"突然自己打开"
+        LaunchedEffect(leapAllowed) { if (!leapAllowed) leap = false }
 
         Row(Modifier.padding(top = 8.dp)) {
             OutlinedTextField(value = ly, onValueChange = { ly = it },
@@ -100,9 +101,23 @@ fun LunarSolarScreen(gateway: CalendarGateway) {
                 supportingText = { Text("1-30") })
         }
         Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("闰月（该年该月无闰月时自动关闭）", modifier = Modifier.weight(1f),
-                style = MaterialTheme.typography.bodyMedium)
-            Switch(checked = leap, onCheckedChange = { leap = it })
+            Text(
+                if (leapAllowed) "闰月（该年该月有闰月，可开启）"
+                else "闰月（该年该月无闰月 · 已自动关闭）",
+                modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium,
+                color = if (leapAllowed) MaterialTheme.colorScheme.onSurface
+                        else MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Switch(checked = leapEffective, onCheckedChange = { want ->
+                // 用户试图打开但无闰月：立即回弹关闭并给出原因，绝不让无效开关停留
+                if (want && !leapAllowed) {
+                    leap = false
+                    lunarError = "$lunarYearInt 年${lunarMonthInt ?: "?"}月没有闰月，闰月开关已自动关闭"
+                } else {
+                    leap = want
+                    lunarError = ""
+                }
+            }, enabled = true)
         }
         Button(onClick = {
             val y = ly.toIntOrNull()
@@ -117,7 +132,7 @@ fun LunarSolarScreen(gateway: CalendarGateway) {
                     { lunarError = "农历日须为 1-30 的整数"; lunarDetail = null }
                 else -> {
                     // 需求2：日期不存在（如某月无 30 号、闰月非法）时捕获异常并友好提示，绝不崩溃
-                    val month = if (leap) -m else m
+                    val month = if (leapEffective) -m else m
                     val result = runCatching { gateway.lunarToSolar(y, month, d) }
                     result.onSuccess { solar ->
                         lunarError = ""
@@ -167,16 +182,14 @@ fun ZodiacAgeScreen(gateway: CalendarGateway) {
         var result by remember { mutableStateOf<ZodiacResult?>(null) }
         var error by remember { mutableStateOf("") }
 
-        // 需求3（同样适用于生肖页）：所选农历月不是闰月时，闰月开关自动关闭
-        LaunchedEffect(ly, lm, useLunarBirth) {
-            if (useLunarBirth && leap) {
-                val y = ly.toIntOrNull()
-                val m = lm.toIntOrNull()?.let { kotlin.math.abs(it) }
-                if (y == null || m == null || m !in 1..12 || !gateway.hasLeapMonth(y, m)) {
-                    leap = false
-                }
-            }
-        }
+        // V1.6 需求1（生肖页同样）：派生 leapAllowed，开关显示状态当帧即受约束
+        val birthYearInt = ly.toIntOrNull()
+        val birthMonthInt = lm.toIntOrNull()?.let { kotlin.math.abs(it) }
+        val leapAllowed = birthYearInt != null && birthYearInt in YEAR_FROM..YEAR_TO &&
+            birthMonthInt != null && birthMonthInt in 1..12 &&
+            gateway.hasLeapMonth(birthYearInt, birthMonthInt)
+        val leapEffective = leap && leapAllowed
+        LaunchedEffect(leapAllowed) { if (!leapAllowed) leap = false }
 
         Text("出生日期查询", style = MaterialTheme.typography.titleMedium,
             modifier = Modifier.padding(top = 12.dp))
@@ -201,9 +214,22 @@ fun ZodiacAgeScreen(gateway: CalendarGateway) {
                     label = { Text("农历日") }, modifier = Modifier.weight(1f))
             }
             Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("闰月（该年该月无闰月时自动关闭）", modifier = Modifier.weight(1f),
-                    style = MaterialTheme.typography.bodyMedium)
-                Switch(checked = leap, onCheckedChange = { leap = it })
+                Text(
+                    if (leapAllowed) "闰月（该年该月有闰月，可开启）"
+                    else "闰月（该年该月无闰月 · 已自动关闭）",
+                    modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium,
+                    color = if (leapAllowed) MaterialTheme.colorScheme.onSurface
+                            else MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Switch(checked = leapEffective, onCheckedChange = { want ->
+                    if (want && !leapAllowed) {
+                        leap = false
+                        error = "$birthYearInt 年${birthMonthInt ?: "?"}月没有闰月，闰月开关已自动关闭"
+                    } else {
+                        leap = want
+                        error = ""
+                    }
+                })
             }
         }
 
@@ -218,7 +244,7 @@ fun ZodiacAgeScreen(gateway: CalendarGateway) {
                     d == null || d !in 1..30 -> { error = "农历日须为 1-30 的整数"; result = null }
                     else -> {
                         val birth = runCatching {
-                            gateway.lunarToSolar(y, if (leap) -m else m, d)
+                            gateway.lunarToSolar(y, if (leapEffective) -m else m, d)
                         }.getOrNull()
                         if (birth == null) {
                             error = "该农历出生日期不存在（${y}年${m}月可能无第 ${d} 天），请检查输入"

@@ -46,6 +46,9 @@ object SettingsKeys {
     val MARQUEE_TEXT_GRADIENT = stringPreferencesKey("marquee_text_gradient")
     val MARQUEE_BG_GRADIENT = stringPreferencesKey("marquee_bg_gradient")
     val MARQUEE_CONTRAST_OUTLINE = booleanPreferencesKey("marquee_contrast_outline")
+    // V1.6 新增：文字色相周期 与 背景色相周期彻底分离（默认不同值，避免同文字颜色变化过小）
+    val MARQUEE_TEXT_HUE_PERIOD = intPreferencesKey("marquee_text_hue_period")
+    val MARQUEE_BG_HUE_PERIOD = intPreferencesKey("marquee_bg_hue_period")
 
     // 旧版快捷键键：保留以兼容历史配置，UI 已移除
     val SHORTCUT_DOUBLE_TAP = stringPreferencesKey("shortcut_double_tap")
@@ -75,6 +78,8 @@ data class AppSettings(
     val marqueeTextGradient: String = "",         // V1.4：文字多色渐变（"|"分隔，空=沿用终点色）
     val marqueeBgGradient: String = "",           // V1.4：背景多色渐变（"|"分隔，空=沿用终点色）
     val marqueeContrastOutline: Boolean = false,  // V1.4：自适应描边（保证任意底色下文字可读）
+    val marqueeTextHuePeriod: Int = 5200,          // V1.6：文字色相渐变周期 ms（与背景不同）
+    val marqueeBgHuePeriod: Int = 11300,           // V1.6：背景色相渐变周期 ms
     // 兼容旧配置的保留字段（不参与 UI）
     val shortcutDoubleTap: String = "ADD_EVENT",
     val shortcutLongPress: String = "OPEN_MARQUEE",
@@ -106,6 +111,8 @@ class SettingsDataStore(private val context: Context) {
             marqueeTextGradient = prefs[SettingsKeys.MARQUEE_TEXT_GRADIENT] ?: "",
             marqueeBgGradient = prefs[SettingsKeys.MARQUEE_BG_GRADIENT] ?: "",
             marqueeContrastOutline = prefs[SettingsKeys.MARQUEE_CONTRAST_OUTLINE] ?: false,
+            marqueeTextHuePeriod = prefs[SettingsKeys.MARQUEE_TEXT_HUE_PERIOD] ?: 5200,
+            marqueeBgHuePeriod = prefs[SettingsKeys.MARQUEE_BG_HUE_PERIOD] ?: 11300,
             shortcutDoubleTap = prefs[SettingsKeys.SHORTCUT_DOUBLE_TAP] ?: "ADD_EVENT",
             shortcutLongPress = prefs[SettingsKeys.SHORTCUT_LONG_PRESS] ?: "OPEN_MARQUEE",
             shortcutSwipeDown = prefs[SettingsKeys.SHORTCUT_SWIPE_DOWN] ?: "REFRESH"
@@ -136,6 +143,8 @@ class SettingsDataStore(private val context: Context) {
     suspend fun setMarqueeTextGradient(v: String) = set(SettingsKeys.MARQUEE_TEXT_GRADIENT, v)
     suspend fun setMarqueeBgGradient(v: String) = set(SettingsKeys.MARQUEE_BG_GRADIENT, v)
     suspend fun setMarqueeContrastOutline(v: Boolean) = set(SettingsKeys.MARQUEE_CONTRAST_OUTLINE, v)
+    suspend fun setMarqueeTextHuePeriod(v: Int) = set(SettingsKeys.MARQUEE_TEXT_HUE_PERIOD, v)
+    suspend fun setMarqueeBgHuePeriod(v: Int) = set(SettingsKeys.MARQUEE_BG_HUE_PERIOD, v)
 
     /**
      * 一次事务写入整套主题，避免多次 edit 造成中间态闪烁。
@@ -151,6 +160,10 @@ class SettingsDataStore(private val context: Context) {
             prefs[SettingsKeys.MARQUEE_TEXT_GRADIENT] = theme.textGradient
             prefs[SettingsKeys.MARQUEE_BG_GRADIENT] = theme.bgGradient
             prefs[SettingsKeys.MARQUEE_CONTRAST_OUTLINE] = theme.contrastOutline
+            // V1.6：文字/背景色相周期分别写入；主题未指定文字周期时取背景周期的约 0.46 倍，保证明显不同
+            prefs[SettingsKeys.MARQUEE_BG_HUE_PERIOD] = theme.huePeriod
+            prefs[SettingsKeys.MARQUEE_TEXT_HUE_PERIOD] =
+                if (theme.textHuePeriod > 0) theme.textHuePeriod else (theme.huePeriod * 0.46f).toInt().coerceAtLeast(1200)
             prefs[SettingsKeys.MARQUEE_FONT_PATH] = fontPath
             prefs[SettingsKeys.MARQUEE_EFFECT] = theme.effect
             prefs[SettingsKeys.MARQUEE_POSITION] = theme.position

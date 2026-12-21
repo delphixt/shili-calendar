@@ -1,20 +1,32 @@
 /*
- * MarqueeTickerScreen.kt —— 流光字幕（LED 全屏滚动字幕 / Marquee Ticker）V1.4
+ * MarqueeTickerScreen.kt —— 流光字幕（LED 全屏滚动字幕）V1.6
  * ============================================================================
- * V1.5 需求1（参考桌面时钟动态渐变）：
- *   - 动态色相流动：色相随时间平滑变化，文字=高饱和鲜艳渐变、背景=互补低饱和浅色渐变，
- *     恒相差 180° 保证任意时刻文字都看得清；每个主题独立色相区间，互不重复。
- *   - 文字颜色渐变随动态色相变化；文字直接显示在背景上（去掉传送带横纹/底板）。
- *   - 极光/星云/流光/余晖改为流动光带；霓虹矩阵改为扩散光晕波纹；代码雨用字母数字且放慢。
- *   - 删除"炸裂冲击""震撼波纹"两个特效。
- * V1.4 保留：多色渐变、自适应描边、预置主题自动定位当前项。
- * V1.3 保留：文字位置、滚动速度、真全屏。
+ * V1.6 需求1：黑客代码雨推倒重做——纯黑底、ASCII 字母数字雨滴、文字动态色相渐变、黑客绿。
+ * V1.6 需求2：（年份输入闪退修复在 SolarTermScreen.kt）
+ * V1.6 需求3：四种背景彻底差异化、无任何"条状传送带"：
+ *   · 极光 AURORA → 多层径向光斑 + screen 混合 + 漂移（参考 yuemiu 极光组件）
+ *   · 星云 NEBULA → 线性渐变 LinearGradient（参考掘金渐变总结）+ 星点
+ *   · 碧海 OCEAN  → 扫描渐变 SweepGradient，绕中心旋转
+ *   · 余晖 SUNSET → 径向渐变 RadialGradient，中心亮向外晕开
+ *   以上特效文字统一带阴影。
+ * V1.6 需求4：文字色相周期 textHuePeriod 与背景色相周期 bgHuePeriod 独立，默认不同值。
+ * V1.6 需求5：粒子星爆 PARTICLE（参考 Particle 库的爆炸思路，自研 Canvas 粒子系统）；
+ *             补间律动 TWEEN（alpha/scale/rotate/translate 四类补间，周期各异）。
+ * V1.5 保留：动态色相 HSV 恒差 180°、真全屏、预置主题自动定位、多色渐变。
+ * ============================================================================
+ * 教学注释：
+ *   - 背景绘制与特效纹理分成两层 BackdropLayer / FullscreenEffect，互不干扰。
+ *   - 色相动画用两个独立 rememberInfiniteTransition，周期不同→同一文字颜色变化明显。
+ *   - 粒子系统用"黄金角分布 + 阻尼 + 重力 + 拖尾"，全部在 Canvas 中逐帧计算。
  */
 package com.shili.calendar.ui.marquee
 
 import android.app.Activity
 import android.view.WindowManager
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.EaseInOutCubic
+import androidx.compose.animation.core.EaseInOutSine
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -48,6 +60,7 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
@@ -80,6 +93,9 @@ import com.shili.calendar.util.hueSpanForEffect
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.sin
 
 /** 系统字体路径 → Compose FontFamily（失败回退默认字体） */
 private fun fontFamilyOf(path: String): FontFamily = FontFamily(SystemFonts.typefaceOf(path))
@@ -98,26 +114,31 @@ private val EFFECTS = listOf(
     "GLITCH" to "故障色差（Glitch）", "MATRIX" to "数字雨（Matrix）",
     "HOLOGRAM" to "全息投影（Hologram）", "LASER" to "激光扫掠（Laser）",
     "HUE_CYCLE" to "动态色相渐变（桌面时钟风格）",
-    "AURORA" to "极光流动（全屏）", "NEBULA" to "星云流动（全屏）",
-    "MATRIX_RAIN" to "黑客代码雨（全屏）", "NEON_GRID" to "霓虹矩阵光晕（全屏）"
+    "AURORA" to "极光流光背景（光斑）", "NEBULA" to "深空星云（线性渐变）",
+    "OCEAN" to "碧海流光（扫描渐变）", "SUNSET" to "落日余晖（径向渐变）",
+    "MATRIX_RAIN" to "黑客代码雨（全屏）", "NEON_GRID" to "霓虹矩阵光晕（全屏）",
+    "PARTICLE" to "粒子星爆（全屏）", "TWEEN" to "补间律动（全屏）"
 )
-private val POSITIONS = listOf("TOP" to "顶部", "CENTER" to "中部", "BOTTOM" to "底部")
 
-/** 全屏特效：只有这些值才绘制全屏特效层（V1.5 删除 EXPLOSION/SHOCKWAVE，新增 NEON_GRID/HUE_CYCLE） */
+/** 需要全屏特效层的效果 */
 private val FULLSCREEN_EFFECTS = setOf(
-    "AURORA", "NEBULA", "MATRIX_RAIN", "NEON_GRID", "HUE_CYCLE"
+    "AURORA", "NEBULA", "OCEAN", "SUNSET", "MATRIX_RAIN", "NEON_GRID", "PARTICLE", "TWEEN", "HUE_CYCLE"
 )
+/** 四种渐变背景 + 粒子/补间/代码雨：文字强制带阴影 */
+private val SHADOW_EFFECTS = setOf(
+    "AURORA", "NEBULA", "OCEAN", "SUNSET", "PARTICLE", "TWEEN", "MATRIX_RAIN", "NEON_GRID"
+)
+/** 代码雨专用：背景纯黑，绝不使用互补浅色 */
+private const val EFFECT_MATRIX_RAIN = "MATRIX_RAIN"
 
 /**
- * V1.5 动态色相核心：HSV → Compose Color。
- * 与桌面时钟 AHK 的 HSVToRGB 同原理：色相 h 可取任意实数（内部对 360 取模），
- * s/v 为 0~1。文字用高饱和 s=0.85/v=0.95，背景用互补色相 + 低饱和 s=0.16/v=0.94，
- * 二者恒差 180°，因此无论渐变到哪个颜色，文字与背景都保持高对比、清晰可读。
+ * HSV → Compose Color。色相 h 取任意实数（内部对 360 取模），s/v 为 0~1。
+ * 文字高饱和 s=0.85/v=0.95，背景互补色相 + 低饱和 + 高明度，恒差 180° 保证可读。
  */
 private fun hsv(h: Float, s: Float, v: Float): Color {
     val hue = ((h % 360f) + 360f) % 360f
     val c = v * s
-    val x = c * (1f - kotlin.math.abs((hue / 60f) % 2f - 1f))
+    val x = c * (1f - abs((hue / 60f) % 2f - 1f))
     val m = v - c
     val (r, g, b) = when {
         hue < 60f -> Triple(c, x, 0f)
@@ -130,7 +151,7 @@ private fun hsv(h: Float, s: Float, v: Float): Color {
     return Color(r + m, g + m, b + m)
 }
 
-/** 从当前色相生成 N 个色停的渐变色列表（相邻色停相差 step 度，形成文字/背景的颜色渐变） */
+/** 从当前色相生成 N 个色停的渐变色列表 */
 private fun hueGradient(base: Float, count: Int, step: Float, s: Float, v: Float): List<Color> =
     (0 until count).map { i -> hsv(base + i * step, s, v) }
 
@@ -140,14 +161,12 @@ private fun alignmentFor(position: String): Alignment = when (position) {
     else -> Alignment.CenterStart
 }
 
-/** "色1|色2|..." → 颜色列表（空/单色返回空列表，调用方回退旧逻辑） */
 private fun parseGradient(value: String): List<Color> {
     val parts = value.split("|").map { it.trim() }.filter { it.isNotBlank() }
     if (parts.size < 2) return emptyList()
     return parts.map { hex -> parseColor(hex, Color.Transparent) }
 }
 
-/** 背景亮度（0~1）：用于自适应描边/底板配色 */
 private fun luminance(value: String): Float {
     val c = parseColor(value, Color(0xFF0B1020))
     return 0.2126f * c.red + 0.7152f * c.green + 0.0722f * c.blue
@@ -164,7 +183,7 @@ fun MarqueeTickerScreen(
     var showSettings by remember { mutableStateOf(false) }
     var chromeVisible by remember { mutableStateOf(true) }
 
-    // 真全屏覆盖刘海、状态栏、导航栏；退出本页时自动恢复
+    // 真全屏（刘海/状态栏/导航栏），退出自动恢复
     val view = LocalView.current
     val activity = view.context as? Activity
     DisposableEffect(settings.marqueeFullscreen, activity) {
@@ -197,42 +216,50 @@ fun MarqueeTickerScreen(
         }
     }
 
-    // 开启全屏时默认隐藏所有控件；点击屏幕可临时唤出
-    LaunchedEffect(settings.marqueeFullscreen) {
-        chromeVisible = !settings.marqueeFullscreen
-    }
+    LaunchedEffect(settings.marqueeFullscreen) { chromeVisible = !settings.marqueeFullscreen }
 
-    // ---- V1.5 动态色相：色相随时间平滑流动，文字/背景恒差 180°，任意时刻都清晰 ----
+    // ---- 主题色相参数 ----
     val theme = MARQUEE_THEMES.firstOrNull { it.id == settings.marqueeTheme }
     val dynBase = theme?.hueBase?.takeIf { it >= 0f } ?: hueBaseForEffect(settings.marqueeEffect)
     val dynSpan = if (theme != null && theme.hueBase >= 0f) theme.hueSpan else hueSpanForEffect(settings.marqueeEffect)
-    val dynPeriod = if (theme != null && theme.hueBase >= 0f) theme.huePeriod else 10000
+    val isMatrixRain = settings.marqueeEffect == EFFECT_MATRIX_RAIN
     val dynamicEnabled = settings.marqueeEffect in FULLSCREEN_EFFECTS && dynBase >= 0f
 
-    val hueTransition = rememberInfiniteTransition(label = "hue-$dynBase-$dynSpan-$dynPeriod")
-    val huePhase by hueTransition.animateFloat(
+    // V1.6 需求5：文字与背景色相周期彻底分离（两个独立 transition）
+    val textPeriod = settings.marqueeTextHuePeriod.coerceAtLeast(1200)
+    val bgPeriod = settings.marqueeBgHuePeriod.coerceAtLeast(1200)
+    val textHueTransition = rememberInfiniteTransition(label = "textHue-$dynBase-$dynSpan-$textPeriod")
+    val textHuePhase by textHueTransition.animateFloat(
         0f, 1f,
-        infiniteRepeatable(tween<Float>(dynPeriod, easing = LinearEasing), RepeatMode.Reverse),
-        label = "huePhase"
+        infiniteRepeatable(tween<Float>(textPeriod, easing = LinearEasing), RepeatMode.Reverse),
+        label = "textHuePhase"
     )
-    // span>=360 为全色相循环（桌面时钟原版风格）；否则在 base±span 区间来回流动（各主题互不重复）
-    val currentHue = if (dynSpan >= 360f) huePhase * 360f else dynBase + dynSpan * (huePhase * 2f - 1f)
+    val bgHueTransition = rememberInfiniteTransition(label = "bgHue-$dynBase-$dynSpan-$bgPeriod")
+    val bgHuePhase by bgHueTransition.animateFloat(
+        0f, 1f,
+        infiniteRepeatable(tween<Float>(bgPeriod, easing = LinearEasing), RepeatMode.Reverse),
+        label = "bgHuePhase"
+    )
+    fun hueAt(phase: Float): Float =
+        if (dynSpan >= 360f) phase * 360f else dynBase + dynSpan * (phase * 2f - 1f)
+    val textHue = hueAt(textHuePhase)
+    val bgHue = hueAt(bgHuePhase)
 
     val textColor = parseColor(settings.marqueeColor, Color(0xFF4FC3F7))
     val bgColor = parseColor(settings.marqueeBgColor, Color(0xFF0B1020))
-    // 动态渐变优先：文字=高饱和鲜艳渐变，背景=互补色+低饱和+高明度（浅色）渐变
+    // 文字渐变（用文字色相周期）
     val textBrush = when {
-        dynamicEnabled -> Brush.linearGradient(hueGradient(currentHue, 4, 30f, 0.85f, 0.95f))
+        dynamicEnabled -> Brush.linearGradient(hueGradient(textHue, 4, 30f, 0.85f, 0.95f))
         parseGradient(settings.marqueeTextGradient).isNotEmpty() ->
             Brush.linearGradient(parseGradient(settings.marqueeTextGradient))
         settings.marqueeColorEnd.isNotBlank() ->
             Brush.linearGradient(listOf(textColor, parseColor(settings.marqueeColorEnd, textColor)))
         else -> null
     }
+    // 背景渐变（用背景色相周期）；代码雨强制纯黑，不使用互补浅色
     val bgBrush = when {
-        dynamicEnabled -> Brush.linearGradient(
-            hueGradient(currentHue + 180f, 4, 24f, 0.16f, 0.94f)
-        )
+        isMatrixRain -> null
+        dynamicEnabled -> Brush.linearGradient(hueGradient(bgHue + 180f, 4, 24f, 0.20f, 0.60f))
         parseGradient(settings.marqueeBgGradient).isNotEmpty() ->
             Brush.linearGradient(parseGradient(settings.marqueeBgGradient))
         settings.marqueeBgColorEnd.isNotBlank() ->
@@ -241,9 +268,8 @@ fun MarqueeTickerScreen(
     }
     val fontFamily = remember(settings.marqueeFontPath) { fontFamilyOf(settings.marqueeFontPath) }
 
-    // V1.5：动态特效下背景是浅色互补色，文字直接显示在背景上（无底板），用深色描边增强对比；
-    // 非动态主题仍按背景亮度自适应选描边/底板颜色
-    val bgBrightness = if (dynamicEnabled) 0.94f else run {
+    // 背景亮度：代码雨=纯黑暗底；其余动态主题为中暗底，文字用亮描边+阴影
+    val bgBrightness = if (isMatrixRain) 0f else if (dynamicEnabled) 0.28f else run {
         val colors = if (settings.marqueeBgGradient.isNotBlank()) {
             settings.marqueeBgGradient.split("|").filter { it.isNotBlank() }
         } else {
@@ -252,15 +278,16 @@ fun MarqueeTickerScreen(
         if (colors.isEmpty()) 0f else colors.map(::luminance).average().toFloat()
     }
     val isLightBg = bgBrightness > 0.5f
-    val outlineColor = if (isLightBg) Color.Black.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.9f)
-    // V1.5：动态特效不画"传送带"底板，文字直接显示在流动背景上
-    val plateColor = if (dynamicEnabled) null
+    val outlineColor =
+        if (isMatrixRain) Color(0xFF39FF14).copy(alpha = 0.85f)
+        else if (isLightBg) Color.Black.copy(alpha = 0.55f)
+        else Color.White.copy(alpha = 0.9f)
+    // 无任何"传送带"底板：所有动态/全屏特效都不画底板
+    val plateColor = if (dynamicEnabled || isMatrixRain) null
                      else if (isLightBg) Color.White.copy(alpha = 0.38f) else Color.Black.copy(alpha = 0.38f)
-    val useContrast = settings.marqueeContrastOutline
-    // 动态特效强制开启自适应描边（浅色背景 + 深色描边=始终可读），不受手动开关影响
-    val useContrastFinal = dynamicEnabled || useContrast
+    val useContrastFinal = dynamicEnabled || isMatrixRain || settings.marqueeContrastOutline
 
-    // ---- 无缝滚动几何：间隔用 px，速度用 px/s ----
+    // ---- 无缝滚动几何 ----
     val density = LocalDensity.current
     val gapDp = (settings.marqueeGap * 12).dp
     val gapPx = with(density) { gapDp.toPx() }
@@ -273,16 +300,13 @@ fun MarqueeTickerScreen(
     LaunchedEffect(duration) {
         progress.snapTo(0f)
         while (isActive) {
-            progress.animateTo(
-                targetValue = 1f,
-                animationSpec = tween(durationMillis = duration, easing = LinearEasing)
-            )
+            progress.animateTo(1f, animationSpec = tween(durationMillis = duration, easing = LinearEasing))
             progress.snapTo(0f)
         }
     }
     val p = progress.value
 
-    // 全屏特效独立动画（4s 一轮），与文字滚动速度解耦
+    // 全屏特效独立动画（4s 一轮），与滚动周期解耦
     val fxTransition = rememberInfiniteTransition(label = "fx")
     val fx by fxTransition.animateFloat(
         0f, 1f, infiniteRepeatable(tween<Float>(4000, easing = LinearEasing), RepeatMode.Restart),
@@ -294,14 +318,23 @@ fun MarqueeTickerScreen(
             .then(if (bgBrush != null) Modifier.background(bgBrush) else Modifier.background(bgColor))
             .clickable { chromeVisible = !chromeVisible }
     ) {
-        // V1.5：全屏特效层（在文字下方）。动态主题传入当前色相，光带/光晕颜色也随之流动
+        // ---- 背景层：四种渐变方式完全不同，无条状传送带 ----
+        BackdropLayer(
+            effect = settings.marqueeEffect,
+            hue = bgHue,
+            progress = fx,
+            textColors = hueGradient(textHue, 6, 45f, 0.9f, 0.98f),
+            modifier = Modifier.matchParentSize()
+        )
+
+        // ---- 特效纹理层（在文字下方）：光斑/粒子/雨滴/补间图形 ----
         if (settings.marqueeEffect in FULLSCREEN_EFFECTS) {
             FullscreenEffect(
                 effect = settings.marqueeEffect,
                 progress = fx,
                 accent = textColor,
-                hue = if (dynamicEnabled) currentHue else -1f,
-                textGradient = if (dynamicEnabled) hueGradient(currentHue, 6, 45f, 0.9f, 0.98f) else emptyList(),
+                hue = textHue,
+                textGradient = hueGradient(textHue, 6, 45f, 0.9f, 0.98f),
                 modifier = Modifier.matchParentSize()
             )
         }
@@ -353,16 +386,12 @@ fun MarqueeTickerScreen(
                 onClick = onBack,
                 modifier = Modifier.align(Alignment.TopStart).padding(12.dp)
                     .background(Color.Black.copy(alpha = 0.35f), RoundedCornerShape(50))
-            ) {
-                Icon(Icons.Filled.ArrowBack, "返回", tint = Color.White)
-            }
+            ) { Icon(Icons.Filled.ArrowBack, "返回", tint = Color.White) }
             IconButton(
                 onClick = { showSettings = true },
                 modifier = Modifier.align(Alignment.TopEnd).padding(12.dp)
                     .background(Color.Black.copy(alpha = 0.35f), RoundedCornerShape(50))
-            ) {
-                Icon(Icons.Filled.Settings, "字幕设置", tint = Color.White)
-            }
+            ) { Icon(Icons.Filled.Settings, "字幕设置", tint = Color.White) }
             Text(
                 "点击字幕区域可隐藏界面 · 再点击显示",
                 color = Color.White.copy(alpha = 0.45f), fontSize = 11.sp,
@@ -379,16 +408,128 @@ fun MarqueeTickerScreen(
 }
 
 /**
- * V1.5 需求1：全屏特效层（Canvas 绘制，全部使用稳定 API）。
- * 设计原则：背景层是"互补浅色渐变"（由外层 Box 的 bgBrush 绘制），本层只叠加动感纹理，
- * 且纹理颜色随 hue 流动、透明度较低（≤0.22），绝不压过文字，保证对比清晰。
- *   - 极光/星云/流光/余晖：斜向"流动光带"，颜色随 hue 渐变、位置随 progress 平移，
- *     四个主题用不同的方向/相位/条数，观感互不重复（不再是几个晃动的圆）。
- *   - 霓虹矩阵：多层扩散光晕波纹（粗细渐变 + 透明度衰减 + 光核辉光），不再只是变大的圆圈。
- *   - 代码雨：用字母/数字字符绘制的"雨滴"，速度放慢（每列下落一轮 8s），无小方块。
- *   - HUE_CYCLE：桌面时钟风格——整屏色相随时间循环， texture 只做极淡的横向光波。
- * @param hue 当前色相（-1 表示非动态主题）
- * @param textGradient 文字渐变色（动态时用于光带/光晕取色，保证文字与特效同色系）
+ * 背景层 V1.6：四种渐变方式彼此独立，彻底解决"四个主题一个样"：
+ *   - NEBULA 线性渐变 LinearGradient（斜向多色 + 星点闪烁）
+ *   - SUNSET 径向渐变 RadialGradient（底部中心亮点向外晕开）
+ *   - OCEAN  扫描渐变 SweepGradient（绕中心旋转的光轮）
+ *   - AURORA 流光极光（多层径向光斑 + screen 混合 + 漂移，参考 yuemiu 极光组件）
+ *   - MATRIX_RAIN 纯黑底，不使用互补浅色，保证黑客观感
+ * 全部不绘制任何横向/纵向"条状传送带"。
+ */
+@Composable
+private fun BackdropLayer(
+    effect: String,
+    hue: Float,
+    progress: Float,
+    textColors: List<Color>,
+    modifier: Modifier = Modifier
+) {
+    Canvas(modifier) {
+        val w = size.width
+        val h = size.height
+        when (effect) {
+            "NEBULA" -> {
+                // 线性渐变：斜向 5 色停，随 hue 流动；叠加静态星点
+                val colors = hueGradient(hue, 5, 30f, 0.72f, 0.30f)
+                drawRect(
+                    brush = Brush.linearGradient(colors, start = Offset(0f, 0f), end = Offset(w, h)),
+                    size = size
+                )
+                for (i in 0 until 90) {
+                    val sx = ((i * 173) % 100) / 100f * w
+                    val sy = ((i * 97) % 100) / 100f * h
+                    val twinkle = 0.35f + 0.65f * abs(sin(progress * 6.283f + i))
+                    drawCircle(
+                        color = Color.White.copy(alpha = 0.30f * twinkle),
+                        radius = 1f + (i % 3).toFloat(), center = Offset(sx, sy)
+                    )
+                }
+            }
+            "SUNSET" -> {
+                // 径向渐变：底部偏中光源，向外依次 亮→橙→红→暗
+                val colors = listOf(
+                    hsv(hue + 18f, 0.55f, 0.98f),
+                    hsv(hue + 6f, 0.85f, 0.82f),
+                    hsv(hue - 6f, 0.92f, 0.52f),
+                    hsv(hue - 14f, 0.88f, 0.22f),
+                    Color(0xFF120408)
+                )
+                drawRect(
+                    brush = Brush.radialGradient(
+                        colors, center = Offset(w * 0.5f, h * 0.78f),
+                        radius = maxOf(w, h) * 0.95f
+                    ), size = size
+                )
+            }
+            "OCEAN" -> {
+                // 扫描渐变：绕中心旋转，首尾同色闭合，形成流动光轮
+                val colors = hueGradient(hue, 6, 26f, 0.86f, 0.42f) + listOf(hueGradient(hue, 1, 0f, 0.86f, 0.42f)[0])
+                drawRect(
+                    brush = Brush.sweepGradient(colors, center = Offset(w * 0.5f, h * 0.5f)),
+                    size = size
+                )
+                // 中心暗化，避免扫描中心刺眼
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        listOf(Color(0xAA001018), Color(0x00001018)),
+                        center = Offset(w * 0.5f, h * 0.5f), radius = h * 0.42f
+                    ),
+                    radius = h * 0.42f, center = Offset(w * 0.5f, h * 0.5f)
+                )
+            }
+            "AURORA" -> {
+                // 极光：深色夜空 + 5 层径向光斑 screen 叠加 + 漂移/呼吸，绝无条带
+                drawRect(brush = Brush.radialGradient(
+                    listOf(Color(0xFF0C1330), Color(0xFF05060F)),
+                    center = Offset(w * 0.5f, 0f), radius = maxOf(w, h) * 1.2f
+                ), size = size)
+                val t = progress * 6.283f
+                val spots = listOf(
+                    Triple(0.28f, 0.18f, 0.62f),
+                    Triple(0.74f, 0.24f, 0.58f),
+                    Triple(0.40f, 0.74f, 0.66f),
+                    Triple(0.82f, 0.68f, 0.52f),
+                    Triple(0.52f, 0.44f, 0.48f)
+                )
+                spots.forEachIndexed { i, (px, py, rr) ->
+                    val c = textColors[i % textColors.size]
+                    val cx = (px + 0.13f * sin(t + i * 1.3f)) * w
+                    val cy = (py + 0.11f * cos(t * 0.8f + i * 0.9f)) * h
+                    val radius = rr * maxOf(w, h) * (1f + 0.12f * sin(t * 0.6f + i))
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            listOf(c.copy(alpha = 0.82f), c.copy(alpha = 0.30f), Color.Transparent),
+                            center = Offset(cx, cy), radius = radius
+                        ),
+                        radius = radius, center = Offset(cx, cy), blendMode = BlendMode.Screen
+                    )
+                }
+            }
+            EFFECT_MATRIX_RAIN -> {
+                // 黑客代码雨：纯黑底 + 极淡绿径向辉光（不是条状传送带）
+                drawRect(Color(0xFF000000), size = size)
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        listOf(Color(0x0A00FF44), Color(0x00000000)),
+                        center = Offset(w * 0.5f, h * 0.5f), radius = maxOf(w, h) * 0.7f
+                    ),
+                    radius = maxOf(w, h) * 0.7f, center = Offset(w * 0.5f, h * 0.5f)
+                )
+            }
+            else -> {
+                // 其它特效沿用外层 Box 的 bgBrush/bgColor（此处不重复绘制）
+            }
+        }
+    }
+}
+
+/**
+ * 特效纹理层 V1.6：
+ *   - NEON_GRID：扩散光晕波纹
+ *   - MATRIX_RAIN：ASCII 字母数字雨（禁止日文），颜色随文字色相流动
+ *   - PARTICLE：黄金角分布爆炸粒子 + 阻尼 + 重力 + 拖尾
+ *   - TWEEN：alpha/scale/rotate/translate 补间运动的几何元素
+ *   - HUE_CYCLE：极淡光波（桌面时钟风格）
  */
 @Composable
 private fun FullscreenEffect(
@@ -406,40 +547,14 @@ private fun FullscreenEffect(
         val flow = textGradient.ifEmpty { listOf(accent, accent, accent) }
 
         when (effect) {
-            "AURORA", "NEBULA", "HUE_CYCLE" -> {
-                // 流动光带：多条斜向渐变色带，随 progress 缓慢平移，颜色取自动态色相渐变
-                val bandCount = when (effect) {
-                    "AURORA" -> 6
-                    "NEBULA" -> 5
-                    else -> 4
-                }
-                val reverse = effect == "NEBULA"   // 星云反向流动，区别于极光
-                val slant = if (effect == "HUE_CYCLE") 0f else h * 0.35f
-                for (i in 0 until bandCount) {
-                    val phase = (progress + i / bandCount.toFloat()) % 1f
-                    val t = if (reverse) 1f - phase else phase
-                    val x = t * (w + slant) - slant
-                    val c = flow[i % flow.size]
-                    drawRect(
-                        brush = Brush.verticalGradient(
-                            listOf(Color.Transparent, c.copy(alpha = 0.20f), Color.Transparent)
-                        ),
-                        topLeft = Offset(x, 0f),
-                        size = Size(w * 0.22f, h)
-                    )
-                }
-            }
             "NEON_GRID" -> {
-                // 扩散光晕波纹：从中心发出的多层同心波纹，每层由"内亮外淡"的多道细环组成 + 中心光核
                 val cx = w * 0.5f
                 val cy = h * 0.5f
-                val rings = 4
-                for (i in 0 until rings) {
-                    val pr = (progress + i / rings.toFloat()) % 1f
+                for (i in 0 until 4) {
+                    val pr = (progress + i / 4f) % 1f
                     val radius = pr * w * 0.62f
                     val c = flow[i % flow.size]
                     val ringAlpha = 0.32f * (1f - pr)
-                    // 多道细环叠出柔光晕（而非单一描边圆）
                     for (k in 0..4) {
                         drawCircle(
                             color = c.copy(alpha = ringAlpha * (1f - k / 5f) * 0.4f),
@@ -449,36 +564,35 @@ private fun FullscreenEffect(
                         )
                     }
                 }
-                // 中心光核辉光
                 for (k in 8 downTo 1) {
                     drawCircle(
                         color = flow.first().copy(alpha = 0.05f),
-                        radius = w * 0.04f * k,
-                        center = Offset(cx, cy)
+                        radius = w * 0.04f * k, center = Offset(cx, cy)
                     )
                 }
             }
-            "MATRIX_RAIN" -> {
-                // 字母数字雨：用字符绘制雨滴（不再用小方块）；每列下落一轮 8s，速度放慢
-                val chars = "01ABCDEF#$%<>{}アイウエオカキクケコ"
-                val colW = 26f
+            EFFECT_MATRIX_RAIN -> {
+                // 纯 ASCII：数字 + 大小写字母 + 代码符号；绝无日文/假名
+                val chars = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz<>{}[]()/\\|=+-*\$%&@!?:;."
+                val colW = 22f
                 val cols = (w / colW).toInt().coerceAtLeast(1)
                 for (c in 0 until cols) {
-                    val seed = (c * 37) % 17
-                    // progress 4s 一轮 * 2 圈 ≈ 8s 下落一次，明显放慢
-                    val pr = ((progress * 0.5f + seed / 17f) % 1f)
-                    val headY = pr * (h + 160f) - 80f
-                    val trail = 7
+                    val seed = (c * 37) % 23
+                    val speed = 0.45f + (seed % 7) * 0.11f   // 每列速度不同，整体放慢
+                    val pr = (progress * speed + seed / 23f) % 1f
+                    val headY = pr * (h + 140f) - 70f
+                    val trail = 12
                     for (k in 0 until trail) {
-                        val yy = headY - k * 24f
+                        val yy = headY - k * 21f
                         if (yy in -24f..h) {
-                            val ch = chars[(seed + k * 3 + c) % chars.length].toString()
-                            val alpha = 0.65f * (1f - k / trail.toFloat())
-                            val col = if (k == 0) Color(0xFFD8FFD0) else Color(0xFF39FF14)
-                            // 颜色写入 TextStyle，用最稳妥的两参数 drawText 重载
+                            val ch = chars[(seed + k * 5 + c * 3) % chars.length].toString()
+                            val alpha = 0.88f * (1f - k / trail.toFloat())
+                            // 雨滴也随文字色相动态渐变：头亮近白，尾绿渐隐
+                            val col = if (k == 0) Color(0xFFEAFFE4)
+                                      else hsv(hue + k * 2.2f, 0.92f, 0.96f)
                             val charStyle = TextStyle(
                                 color = col.copy(alpha = alpha),
-                                fontSize = 20.sp, fontFamily = FontFamily.Monospace
+                                fontSize = 18.sp, fontFamily = FontFamily.Monospace
                             )
                             drawText(
                                 measurer.measure(ch, style = charStyle),
@@ -488,11 +602,82 @@ private fun FullscreenEffect(
                     }
                 }
             }
+            "PARTICLE" -> {
+                val cx = w * 0.5f
+                val cy = h * 0.52f
+                val golden = 137.508f   // 黄金角，粒子分布均匀不重复
+                val count = 110
+                for (i in 0 until count) {
+                    val angle = Math.toRadians((i * golden).toDouble()).toFloat()
+                    val speed = 0.28f + (i % 9) * 0.075f
+                    val t = progress                       // 0..1，一轮即一次爆炸
+                    val damping = (1f - t * 0.45f).coerceAtLeast(0.1f)
+                    val travel = speed * t * damping
+                    val x = cx + cos(angle) * travel * w * 0.62f
+                    val y = cy + sin(angle) * travel * h * 0.62f + 0.16f * h * t * t  // 重力
+                    if (x in 0f..w && y in 0f..h) {
+                        val alpha = (1f - t).coerceIn(0f, 1f)
+                        val c = flow[i % flow.size]
+                        val radius = (2.2f + (i % 6) * 1.1f) * (1f - t * 0.35f)
+                        // 拖尾：沿运动反方向画渐隐短线
+                        drawLine(
+                            brush = Brush.linearGradient(
+                                listOf(c.copy(alpha = 0f), c.copy(alpha = alpha * 0.7f))
+                            ),
+                            start = Offset(x - cos(angle) * 16f, y - sin(angle) * 16f),
+                            end = Offset(x, y), strokeWidth = radius * 0.9f
+                        )
+                        drawCircle(color = c.copy(alpha = alpha), radius = radius, center = Offset(x, y))
+                    }
+                }
+            }
+            "TWEEN" -> {
+                // 四类补间运动的几何元素：平移方块、缩放圆、旋转环、透明度星点
+                val t = progress * 6.283f
+                // translate：左右往返方块
+                val tx = w * (0.12f + 0.12f * (1f + sin(t)) )
+                drawRect(
+                    brush = Brush.linearGradient(listOf(flow[0].copy(alpha = 0.35f), Color.Transparent)),
+                    topLeft = Offset(tx, h * 0.18f), size = Size(w * 0.16f, h * 0.16f)
+                )
+                // scale：呼吸圆
+                val sr = h * (0.06f + 0.05f * (1f + sin(t * 0.7f)) / 2f)
+                drawCircle(
+                    brush = Brush.radialGradient(listOf(flow[1].copy(alpha = 0.42f), Color.Transparent)),
+                    radius = sr, center = Offset(w * 0.82f, h * 0.28f)
+                )
+                // rotate：旋转虚线环（用弧段模拟）
+                for (i in 0 until 12) {
+                    val a = t + i * 0.5236f
+                    drawCircle(
+                        color = flow[2].copy(alpha = 0.30f),
+                        radius = 4f, center = Offset(w * 0.5f + cos(a) * w * 0.3f, h * 0.5f + sin(a) * h * 0.3f)
+                    )
+                }
+                // alpha：明暗呼吸光斑
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        listOf(flow[3].copy(alpha = 0.25f + 0.2f * abs(sin(t * 1.3f))), Color.Transparent)
+                    ),
+                    radius = h * 0.3f, center = Offset(w * 0.3f, h * 0.78f)
+                )
+            }
+            "HUE_CYCLE" -> {
+                // 桌面时钟风格：极淡光波，整屏色相由外层 bgHue 循环承担
+                val y = h * 0.5f
+                drawRect(
+                    brush = Brush.verticalGradient(
+                        listOf(Color.Transparent, flow.first().copy(alpha = 0.08f), Color.Transparent)
+                    ),
+                    topLeft = Offset(0f, y - h * 0.15f), size = Size(w, h * 0.3f)
+                )
+            }
+            else -> Unit
         }
     }
 }
 
-/** 单段滚动文字：按特效切换 Text 样式；contrastColor/plateColor 不为空时启用自适应可读性层 */
+/** 单段滚动文字：按特效切换样式；V1.6 四种渐变 + 粒子/补间/代码雨统一带阴影 */
 @Composable
 private fun TickerText(
     text: String,
@@ -510,29 +695,28 @@ private fun TickerText(
         "NEON", "MATRIX" -> color.copy(alpha = 0.9f)
         else -> Color.Transparent
     }
+    // V1.6：渐变/粒子/补间/代码雨主题文字统一加阴影，凸显层次
+    val shadow = when (effect) {
+        "NEON" -> Shadow(blurRadius = 20f, color = glow)
+        "MATRIX" -> Shadow(blurRadius = 14f, color = Color(0xFF39FF14))
+        "SHADOW" -> Shadow(blurRadius = 8f, offset = Offset(8f, 8f), color = Color.Black.copy(alpha = 0.85f))
+        EFFECT_MATRIX_RAIN -> Shadow(blurRadius = 16f, color = Color(0xFF39FF14).copy(alpha = 0.9f))
+        "AURORA", "NEBULA", "OCEAN", "SUNSET", "PARTICLE", "TWEEN", "NEON_GRID" ->
+            Shadow(blurRadius = 14f, offset = Offset(0f, 6f), color = Color.Black.copy(alpha = 0.8f))
+        else -> Shadow(blurRadius = 0f)
+    }
     val base = TextStyle.Default.copy(
-        fontFamily = fontFamily,
-        fontSize = fontSize.sp,
-        fontWeight = FontWeight.Bold,
-        shadow = when (effect) {
-            "NEON" -> Shadow(blurRadius = 20f, color = glow)
-            "MATRIX" -> Shadow(blurRadius = 14f, color = Color(0xFF39FF14))
-            "SHADOW" -> Shadow(
-                blurRadius = 8f, offset = Offset(8f, 8f),
-                color = Color.Black.copy(alpha = 0.85f)
-            )
-            else -> Shadow(blurRadius = 0f)
-        }
+        fontFamily = fontFamily, fontSize = fontSize.sp,
+        fontWeight = FontWeight.Bold, shadow = shadow
     )
     val baseStyle = if (brush != null) {
         base.copy(brush = brush)
     } else {
-        base.copy(color = if (effect == "MATRIX" || effect == "MATRIX_RAIN") Color(0xFF39FF14) else color)
+        base.copy(color = if (effect == "MATRIX" || effect == EFFECT_MATRIX_RAIN) Color(0xFF39FF14) else color)
     }
     val noBrushBase = if (brush != null) base.copy(brush = null) else base
 
-    // 自适应描边层：用对比色 + 自身发光阴影模拟描边（Shadow 已验证可用，避免依赖会随版本变动的 Stroke 类）
-    // 叠加半透明底板，保证任意渐变底色下文字都清晰可读
+    // 自适应描边层：对比色 + 发光阴影模拟描边
     val strokeStyle: TextStyle? = if (contrastColor != null) {
         val contourBase = if (brush != null) noBrushBase else base
         contourBase.copy(
@@ -544,16 +728,13 @@ private fun TickerText(
     when (effect) {
         "BLINK" -> {
             val blink = rememberInfiniteTransition(label = "blink")
-            val a by blink.animateFloat(
-                0.3f, 1f, infiniteRepeatable(tween<Float>(700), RepeatMode.Reverse), label = "a"
-            )
+            val a by blink.animateFloat(0.3f, 1f, infiniteRepeatable(tween<Float>(700), RepeatMode.Reverse), label = "a")
             ReadableText(text, baseStyle, strokeStyle, plateColor, modifier.alpha(a))
         }
         "MIRROR" -> Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
             Text(text, style = baseStyle, maxLines = 1, softWrap = false, overflow = TextOverflow.Visible)
             Text(
-                text,
-                style = noBrushBase.copy(color = color.copy(alpha = 0.25f)),
+                text, style = noBrushBase.copy(color = color.copy(alpha = 0.25f)),
                 maxLines = 1, softWrap = false, overflow = TextOverflow.Visible,
                 modifier = Modifier.scale(1f, -1f)
             )
@@ -571,12 +752,12 @@ private fun TickerText(
             )
             Text(text, style = baseStyle, maxLines = 1, softWrap = false, overflow = TextOverflow.Visible)
         }
-        // V1.5：代码雨文字直接显示在背景上，去掉"传送带"横纹底纹
-        "MATRIX_RAIN" -> ReadableText(text, baseStyle, strokeStyle, plateColor, modifier)
+        EFFECT_MATRIX_RAIN -> ReadableText(text, baseStyle, strokeStyle, plateColor, modifier)
         "MATRIX" -> ReadableText(
             text, baseStyle, strokeStyle, plateColor,
             modifier.drawWithContent {
                 drawContent()
+                // 原版数字雨的扫描线属于 MATRIX 主题，V1.6 代码雨 MATRIX_RAIN 已彻底去掉
                 for (y in 0 until size.height.toInt() step 6) {
                     drawRect(
                         color = Color.Black.copy(alpha = 0.22f),
@@ -589,8 +770,8 @@ private fun TickerText(
             text, baseStyle, strokeStyle, plateColor,
             modifier.graphicsLayer {
                 val t = progress * 2 * Math.PI
-                rotationY = 14f * kotlin.math.sin(t).toFloat()
-                rotationX = 5f * kotlin.math.cos(t).toFloat()
+                rotationY = 14f * sin(t).toFloat()
+                rotationX = 5f * cos(t).toFloat()
             }.drawWithContent {
                 drawContent()
                 val sweep = progress * size.width
@@ -616,8 +797,44 @@ private fun TickerText(
                 )
             }
         )
+        "TWEEN" -> TweenDecoratedText(text, baseStyle, strokeStyle, plateColor, modifier)
         else -> ReadableText(text, baseStyle, strokeStyle, plateColor, modifier)
     }
+}
+
+/**
+ * 补间动画文字：alpha / scale / rotate / translate 四类补间，
+ * 刻意使用四个不同周期与不同缓动，避免"同一个文字颜色/动作变化太小"。
+ */
+@Composable
+private fun TweenDecoratedText(
+    text: String, mainStyle: TextStyle, strokeStyle: TextStyle?, plateColor: Color?, modifier: Modifier
+) {
+    val alphaTr = rememberInfiniteTransition(label = "tweenAlpha")
+    val a by alphaTr.animateFloat(
+        0.45f, 1f, infiniteRepeatable(tween<Float>(2400, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "ta"
+    )
+    val scaleTr = rememberInfiniteTransition(label = "tweenScale")
+    val s by scaleTr.animateFloat(
+        0.86f, 1.14f, infiniteRepeatable(tween<Float>(3100, easing = EaseInOutCubic), RepeatMode.Reverse), label = "ts"
+    )
+    val rotateTr = rememberInfiniteTransition(label = "tweenRotate")
+    val r by rotateTr.animateFloat(
+        -8f, 8f, infiniteRepeatable(tween<Float>(4300, easing = EaseInOutSine), RepeatMode.Reverse), label = "tr"
+    )
+    val txTr = rememberInfiniteTransition(label = "tweenTranslate")
+    val tx by txTr.animateFloat(
+        -18f, 18f, infiniteRepeatable(tween<Float>(2700, easing = EaseInOutSine), RepeatMode.Reverse), label = "ttx"
+    )
+    ReadableText(
+        text, mainStyle, strokeStyle, plateColor,
+        modifier.graphicsLayer {
+            alpha = a
+            scaleX = s; scaleY = s
+            rotationZ = r
+            translationX = tx
+        }
+    )
 }
 
 /** 带自适应可读性层的文字：先画半透明底板，再画描边字，最后画主字 */
@@ -632,9 +849,7 @@ private fun ReadableText(
     Box(modifier.drawBehind {
         if (plateColor != null) {
             drawRoundRect(
-                color = plateColor,
-                topLeft = Offset.Zero,
-                size = size,
+                color = plateColor, topLeft = Offset.Zero, size = size,
                 cornerRadius = CornerRadius(14.dp.toPx())
             )
         }
@@ -646,7 +861,7 @@ private fun ReadableText(
     }
 }
 
-/** 字幕设置面板：主题、文字、位置、速度、字体、字号、颜色、特效、全屏、间隔 */
+/** 字幕设置面板 */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun MarqueeSettingsPanel(
@@ -660,7 +875,6 @@ private fun MarqueeSettingsPanel(
     var effectExpanded by remember { mutableStateOf(false) }
     val themeListState = rememberLazyListState()
 
-    /** 手动改单项配置时，标记为自定义主题并清除渐变终点 */
     suspend fun markCustom() {
         store.setMarqueeTheme("")
         store.setMarqueeColorEnd("")
@@ -670,7 +884,6 @@ private fun MarqueeSettingsPanel(
         store.setMarqueeContrastOutline(false)
     }
 
-    // V1.4 需求9：根据当前使用的主题/特效，自动定位预置主题列表
     val currentThemeIndex by remember(settings.marqueeTheme, settings.marqueeEffect) {
         derivedStateOf {
             val byId = MARQUEE_THEMES.indexOfFirst { it.id == settings.marqueeTheme }
@@ -680,9 +893,7 @@ private fun MarqueeSettingsPanel(
             }
         }
     }
-    LaunchedEffect(currentThemeIndex) {
-        themeListState.animateScrollToItem(currentThemeIndex)
-    }
+    LaunchedEffect(currentThemeIndex) { themeListState.animateScrollToItem(currentThemeIndex) }
 
     Column(
         Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp).padding(bottom = 24.dp)
@@ -692,40 +903,32 @@ private fun MarqueeSettingsPanel(
             IconButton(onClick = onClose) { Icon(Icons.Filled.Close, "关闭") }
         }
 
-        // ---- V1.4：预置主题一键套用（渐变色 + 字体 + 特效 + 位置 + 速度），自动定位当前项 ----
-        Text("预置主题（动态渐变 / 极光 / 星云 / 代码雨 / 霓虹矩阵）",
+        Text("预置主题（极光 / 星云 / 碧海 / 余晖 / 代码雨 / 粒子 / 补间）",
             style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 12.dp))
         LazyRow(
-            state = themeListState,
-            modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+            state = themeListState, modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             items(MARQUEE_THEMES.size, key = { MARQUEE_THEMES[it].id }) { idx ->
                 val theme = MARQUEE_THEMES[idx]
                 FilterChip(
                     selected = settings.marqueeTheme == theme.id,
-                    onClick = {
-                        scope.launch {
-                            store.applyMarqueeTheme(theme, fontPathFor(theme.fontKeyword))
-                        }
-                    },
+                    onClick = { scope.launch { store.applyMarqueeTheme(theme, fontPathFor(theme.fontKeyword)) } },
                     label = { Text(theme.label) }
                 )
             }
         }
         Text(
-            "套用主题会同时设置文字/背景渐变色、字体、特效、位置、速度与字号；列表会自动定位到正在使用的主题。手动调整颜色即恢复纯色。",
+            "套用主题会同时设置文字/背景渐变、字体、特效、位置、速度与字号；列表自动定位当前主题。",
             style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(top = 4.dp)
+            color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp)
         )
 
         OutlinedTextField(
             value = settings.marqueeText,
             onValueChange = { scope.launch { store.setMarqueeText(it) } },
             label = { Text("字幕文字（支持表情符号）") },
-            modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
-            minLines = 2
+            modifier = Modifier.fillMaxWidth().padding(top = 12.dp), minLines = 2
         )
 
         Text("文字位置", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 12.dp))
@@ -740,17 +943,25 @@ private fun MarqueeSettingsPanel(
         }
 
         SettingSlider("滚动速度：${settings.marqueeSpeed} px/s（越大越快）",
-            settings.marqueeSpeed.toFloat(), 10f..300f) {
-            scope.launch { store.setMarqueeSpeed(it.toInt()) }
-        }
+            settings.marqueeSpeed.toFloat(), 10f..300f) { scope.launch { store.setMarqueeSpeed(it.toInt()) } }
         SettingSlider("字号：${settings.marqueeFontSize} sp",
-            settings.marqueeFontSize.toFloat(), 16f..120f) {
-            scope.launch { store.setMarqueeFontSize(it.toInt()) }
-        }
+            settings.marqueeFontSize.toFloat(), 16f..120f) { scope.launch { store.setMarqueeFontSize(it.toInt()) } }
         SettingSlider("两遍文字间隔：${settings.marqueeGap} 格",
-            settings.marqueeGap.toFloat(), 0f..30f) {
-            scope.launch { store.setMarqueeGap(it.toInt()) }
+            settings.marqueeGap.toFloat(), 0f..30f) { scope.launch { store.setMarqueeGap(it.toInt()) } }
+
+        Text("色相渐变周期（V1.6 拆分）", style = MaterialTheme.typography.titleMedium,
+            modifier = Modifier.padding(top = 12.dp))
+        SettingSlider("文字色相周期：${settings.marqueeTextHuePeriod} ms",
+            settings.marqueeTextHuePeriod.toFloat(), 1200f..20000f) {
+            scope.launch { store.setMarqueeTextHuePeriod(it.toInt()) }
         }
+        SettingSlider("背景色相周期：${settings.marqueeBgHuePeriod} ms",
+            settings.marqueeBgHuePeriod.toFloat(), 1200f..20000f) {
+            scope.launch { store.setMarqueeBgHuePeriod(it.toInt()) }
+        }
+        Text("两者默认不同：同一段文字在滚动时会明显变色，而不是几乎不变。",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
 
         Text("字体", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 12.dp))
         ExposedDropdownMenuBox(expanded = fontExpanded, onExpandedChange = { fontExpanded = it }) {
@@ -772,9 +983,8 @@ private fun MarqueeSettingsPanel(
 
         Text("特效", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 12.dp))
         ExposedDropdownMenuBox(expanded = effectExpanded, onExpandedChange = { effectExpanded = it }) {
-            val current = effectLabel(settings.marqueeEffect)
             OutlinedTextField(
-                value = current, onValueChange = {}, readOnly = true,
+                value = effectLabel(settings.marqueeEffect), onValueChange = {}, readOnly = true,
                 trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(effectExpanded) },
                 modifier = Modifier.menuAnchor().fillMaxWidth()
             )
@@ -788,7 +998,6 @@ private fun MarqueeSettingsPanel(
             }
         }
 
-        // V1.4 需求1：自适应可读性开关
         Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("自适应描边（推荐开启）", style = MaterialTheme.typography.bodyMedium)
@@ -822,6 +1031,8 @@ private fun MarqueeSettingsPanel(
     }
 }
 
+private val POSITIONS = listOf("TOP" to "顶部", "CENTER" to "中部", "BOTTOM" to "底部")
+
 private fun effectLabel(value: String): String =
     EFFECTS.firstOrNull { it.first == value }?.second ?: "标准滚动"
 
@@ -845,8 +1056,7 @@ private fun ColorSwatches(current: String, palette: List<Pair<String, String>>, 
                             2.dp,
                             if (current.equals(hex, true)) MaterialTheme.colorScheme.primary else Color.Transparent,
                             RoundedCornerShape(8.dp)
-                        )
-                        .clickable { onPick(hex) }
+                        ).clickable { onPick(hex) }
                 )
                 Text(name, style = MaterialTheme.typography.labelSmall)
             }
@@ -859,7 +1069,6 @@ private fun parseColor(hex: String, fallback: Color): Color =
 
 /**
  * 设计期预览：流光字幕文字特效（纯 UI，不依赖 DataStore/Activity）。
- * 展示动态渐变文字 + 霓虹发光/描边两种样式。修改字号/颜色/字体请改 TickerText 的 TextStyle。
  */
 @Preview(name = "流光字幕文字特效", showBackground = true)
 @Composable
@@ -869,12 +1078,11 @@ private fun TickerTextPreview() {
             Modifier.fillMaxWidth().background(Color(0xFF061426)).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            // 动态色相渐变文字（模拟 AHK 桌面时钟风格）
             val gradient = hueGradient(150f, 4, 30f, 0.85f, 0.95f)
             TickerText(
                 text = "时历 · 流光字幕", fontSize = 36, color = Color.White,
                 brush = Brush.linearGradient(gradient), fontFamily = FontFamily.Default,
-                effect = "NORMAL", progress = 0f,
+                effect = "AURORA", progress = 0f,
                 contrastColor = Color.Black.copy(alpha = 0.55f), plateColor = null
             )
             TickerText(

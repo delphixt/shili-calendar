@@ -65,19 +65,30 @@ fun SolarTermScreen(gateway: CalendarGateway) {
         terms = withContext(Dispatchers.Default) { gateway.termList(year) }
     }
 
-    // V1.5 需求5：年份"原地输入"（评估后选此方案，见 docs/12）——点击年份就地变输入框，回车/失焦确认，Esc 取消
+    // V1.5 需求5：年份"原地输入"——点击年份就地变输入框，回车/失焦确认，Esc 取消
+    // V1.6 需求2 修复"点击后闪一下无法输入"：
+    //   根因是 OutlinedTextField 刚进入组合时 onFocusChanged 会先回调一次 isFocused=false，
+    //   旧代码立即 commitYear() 把 editingYear 关掉，输入框一帧即消失。
+    //   修复：加 hasFocused 守卫——只有"真正拿到过焦点"之后的失焦才算确认。
     var editingYear by remember { mutableStateOf(false) }
     var yearInput by remember { mutableStateOf("") }
+    var hasFocused by remember { mutableStateOf(false) }
     val yearFocus = remember { FocusRequester() }
 
-    // 进入编辑态后自动聚焦并全选，方便直接键入
     LaunchedEffect(editingYear) {
-        if (editingYear) yearFocus.requestFocus()
+        if (editingYear) {
+            hasFocused = false
+            yearFocus.requestFocus()
+        }
     }
-    fun commitYear() {
-        val parsed = yearInput.toIntOrNull()
-        if (parsed != null && parsed in 1..9999) year = parsed
+    fun commitYear(cancel: Boolean = false) {
+        if (!editingYear) return          // 防止重复提交 / 失焦回调二次触发
+        if (!cancel) {
+            val parsed = yearInput.toIntOrNull()
+            if (parsed != null && parsed in 1..9999) year = parsed
+        }
         editingYear = false
+        hasFocused = false
     }
 
     Column(Modifier.fillMaxSize().padding(16.dp)) {
@@ -92,11 +103,17 @@ fun SolarTermScreen(gateway: CalendarGateway) {
                     modifier = Modifier
                         .weight(1f)
                         .focusRequester(yearFocus)
-                        .onFocusChanged { if (!it.isFocused && editingYear) commitYear() }
+                        .onFocusChanged { state ->
+                            if (state.isFocused) {
+                                hasFocused = true
+                            } else if (hasFocused && editingYear) {
+                                commitYear()   // 曾聚焦过再失焦，才是真正的"点空白处确认"
+                            }
+                        }
                         .onKeyEvent { e ->
                             when (e.key) {
                                 Key.Enter -> { commitYear(); true }
-                                Key.Escape -> { editingYear = false; true }
+                                Key.Escape -> { commitYear(cancel = true); true }
                                 else -> false
                             }
                         },
