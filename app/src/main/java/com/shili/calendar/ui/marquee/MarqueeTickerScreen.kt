@@ -79,6 +79,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -901,6 +902,7 @@ private fun MatrixRainBackground(modifier: Modifier = Modifier) {
     // 肉眼可见空隙，字符不再相互重叠。
     val fontSize = 26.sp
     val cellStep = 42f
+    val trailLen = 16           // 拖尾长度：字符在原位保留 16 帧后完全淡出
 
     var tick by remember { mutableIntStateOf(0) }
     LaunchedEffect(Unit) {
@@ -1347,7 +1349,7 @@ private fun TypewriterText(
     val annotated = buildAnnotatedString {
         append(text.take(shown))
         if (caretVisible) {
-            withStyle(SpanStyle(background = color, foreground = color)) { append("  ") }
+            withStyle(SpanStyle(background = color, color = color)) { append("  ") }
         }
     }
     Text(
