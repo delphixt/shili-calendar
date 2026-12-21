@@ -51,6 +51,9 @@ private fun XxxPreview() {
 | 16 | V1.8 矩阵雨背景 | `ui/marquee/MarqueeTickerScreen.kt` | `MatrixRainPreview` | 字符固定 + 原位淡出 |
 | 17 | V1.8 Canvas 粒子 | `ui/marquee/MarqueeTickerScreen.kt` | `ParticlesBgPreview` | 四周连线成团 |
 | 18 | V1.8 极光背景 | `ui/marquee/MarqueeTickerScreen.kt` | `AuroraBgPreview` | 朦胧混合光斑 |
+| 19 | V1.9 时间背景水印 | `ui/marquee/MarqueeTickerScreen.kt` | `TimeBgPreview` | 日期时间星期作背景大字 |
+| 20 | V1.9 呼吸时间背景 | `ui/marquee/MarqueeTickerScreen.kt` | `TimeBgBreathPreview` | 背景+时间一起呼吸 |
+| 21 | V1.9 打字机文字 | `ui/marquee/MarqueeTickerScreen.kt` | `TypewriterStandalonePreview` | 系统纯文字+方块光标、可换行 |
 
 > 更详尽的"每个控件/部件/界面改哪里、怎么改尺寸/效果/位置"见 `docs/17-界面修改手册.md`。
 

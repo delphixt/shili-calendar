@@ -303,17 +303,29 @@ private val V16_THEMES = listOf(
         contrastOutline = true,
         hueBase = 150f, hueSpan = 60f, huePeriod = 12000, textHuePeriod = 5200
     ),
-    // 当前时间背景：实时日期时间星期 + 舒适低饱和配色
+    // 当前时间背景：实时日期时间星期作为背景水印大字 + 用户字幕在上层滚动
     MarqueeTheme(
         id = "TIME_BG", label = "当前时间背景",
         textColor = "#EAF2FF", textColorEnd = "#A5C8FF",
         bgColor = "#0B1020", bgColorEnd = "#131A38",
-        fontKeyword = "Sans", effect = "TIME_BG", position = "CENTER",
+        fontKeyword = "Sans", effect = "TIME_BG", position = "BOTTOM",
         speed = 34, fontSize = 44, gap = 4,
         textGradient = "#EAF2FF|#A5C8FF|#C7D2FE|#93C5FD",
         bgGradient = "#0B1020|#131A38|#0A1626",
         contrastOutline = true,
         hueBase = 215f, hueSpan = 55f, huePeriod = 14000, textHuePeriod = 6800
+    ),
+    // V1.9 呼吸时间背景：同上，但背景光晕与时间水印一起做呼吸起伏
+    MarqueeTheme(
+        id = "TIME_BG_BREATH", label = "呼吸时间背景",
+        textColor = "#F0F6FF", textColorEnd = "#BFD8FF",
+        bgColor = "#0B1020", bgColorEnd = "#16213E",
+        fontKeyword = "Sans", effect = "TIME_BG_BREATH", position = "BOTTOM",
+        speed = 32, fontSize = 44, gap = 4,
+        textGradient = "#F0F6FF|#BFD8FF|#C7D2FE|#A5C8FF",
+        bgGradient = "#0B1020|#16213E|#0A1626",
+        contrastOutline = true,
+        hueBase = 205f, hueSpan = 70f, huePeriod = 9000, textHuePeriod = 5600
     )
 )
 
@@ -338,6 +350,7 @@ fun hueBaseForEffect(effect: String): Float = when (effect) {
     "TEXT_3D" -> 230f
     "TYPEWRITER" -> 150f
     "TIME_BG" -> 215f
+    "TIME_BG_BREATH" -> 205f
     "HUE_CYCLE" -> -2f  // 特殊值：全色相 0..360 循环一轮（AHK 桌面时钟原版风格）
     else -> -1f
 }
@@ -362,6 +375,7 @@ fun hueSpanForEffect(effect: String): Float = when (effect) {
     "TEXT_3D" -> 130f
     "TYPEWRITER" -> 60f
     "TIME_BG" -> 55f
+    "TIME_BG_BREATH" -> 70f
     else -> 0f
 }
 
