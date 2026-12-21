@@ -41,7 +41,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.style.Stroke
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
@@ -435,15 +434,14 @@ private fun TickerText(
     }
     val noBrushBase = if (brush != null) base.copy(brush = null) else base
 
-    // 自适应描边：与底色反差的颜色 + 半透明底板，保证任意渐变下可读
-    val density = LocalDensity.current
-    val strokeWidth = with(density) { 5.dp.toPx() }
+    // 自适应描边层：用对比色 + 自身发光阴影模拟描边（Shadow 已验证可用，避免依赖会随版本变动的 Stroke 类）
+    // 叠加半透明底板，保证任意渐变底色下文字都清晰可读
     val strokeStyle: TextStyle? = if (contrastColor != null) {
-        if (brush != null) {
-            noBrushBase.copy(color = contrastColor, drawStyle = Stroke(strokeWidth))
-        } else {
-            base.copy(color = contrastColor, drawStyle = Stroke(strokeWidth))
-        }
+        val contourBase = if (brush != null) noBrushBase else base
+        contourBase.copy(
+            color = contrastColor,
+            shadow = Shadow(color = contrastColor, offset = Offset.Zero, blurRadius = 9f)
+        )
     } else null
 
     when (effect) {
