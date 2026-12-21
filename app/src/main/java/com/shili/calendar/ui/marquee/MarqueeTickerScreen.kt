@@ -878,7 +878,7 @@ private fun MatrixRainBackground(modifier: Modifier = Modifier) {
             var head = (tick * speed + phase * cycleLen) % cycleLen
             val resetRoll = ((tick + seed * 13) % 101) / 100f
             if (head >= rows + trailLen && resetRoll > 0.975f) head = 0f
-            if (head > rows + trailLen) head = rows + trailLen   // 未重置时停在底部等待下轮 roll
+            if (head > rows + trailLen) head = (rows + trailLen).toFloat()   // 未重置时停在底部等待下轮 roll
 
             val headRow = head.toInt()
             // 绘制该列可见的 trailLen 个格子：k=0 为头（最新），k 越大越老
@@ -1205,15 +1205,17 @@ private fun Extruded3DText(
                 cornerRadius = CornerRadius(14.dp.toPx()))
         }
     }) {
-        // 从最深一层画到最浅：offset 逐级递减，颜色由暗到亮
+        // 从最深一层画到最浅：offset 逐级递减，颜色由暗到亮。
+        // 阴影层不能用渐变 brush（否则每层都是彩色而非黑色厚度），故先去掉 brush 再设纯色。
+        // 注意 TextStyle.copy 有两个重载（带 color / 带 brush），不能同时传两者，必须分两步。
+        val noBrushStyle = mainStyle.copy(brush = null)
         for (i in depth downTo 1) {
             val shade = (0.12f + (depth - i) * 0.10f).coerceIn(0f, 1f)
             Text(
                 text,
-                style = mainStyle.copy(
-                    brush = null,
+                style = noBrushStyle.copy(
                     color = Color.Black.copy(alpha = shade),
-                    shadow = Shadow.None
+                    shadow = Shadow()
                 ),
                 maxLines = 1, softWrap = false, overflow = TextOverflow.Visible,
                 modifier = Modifier.offset(x = i.dp, y = i.dp)
