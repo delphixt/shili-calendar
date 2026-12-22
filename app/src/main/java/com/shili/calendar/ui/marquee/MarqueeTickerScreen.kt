@@ -105,6 +105,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.cos
+import kotlin.math.pow
 import kotlin.math.sin
 import kotlin.math.sqrt
 import kotlin.random.Random
@@ -982,7 +983,7 @@ private fun BackdropLayer(
 
                     // 用参考串计算整体缩放和每行高度——与实际数字无关，保证跨秒零位移
                     val maxRefW = lines.maxOf { ln ->
-                        measurer.measure(ln.ref, probeStyle.copy(fontSize = ln.spBase.sp)).size.width
+                        measurer.measure(ln.ref, probeStyle.copy(fontSize = ln.spBase.sp)).size.width.toFloat()
                     }
                     var fitScale = (w * 0.88f / maxRefW.coerceAtLeast(1f)).coerceIn(0.25f, 1.6f)
                     fun refHeight(s: Float): Float =
