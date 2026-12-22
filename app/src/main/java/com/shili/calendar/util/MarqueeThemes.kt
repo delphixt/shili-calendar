@@ -326,6 +326,18 @@ private val V16_THEMES = listOf(
         bgGradient = "#0B1020|#16213E|#0A1626",
         contrastOutline = true,
         hueBase = 205f, hueSpan = 70f, huePeriod = 9000, textHuePeriod = 5600
+    ),
+    // V2.1 烟花绽放：深黑夜空 + 彩色爆裂星点 + 金色尾迹火花，一个接一个间隔不固定
+    MarqueeTheme(
+        id = "FIREWORK", label = "烟花绽放",
+        textColor = "#FFFFFF", textColorEnd = "#FFBF36",
+        bgColor = "#03040C", bgColorEnd = "#0A0A1E",
+        fontKeyword = "Bold", effect = "FIREWORK", position = "CENTER",
+        speed = 46, fontSize = 48, gap = 5,
+        textGradient = "#FFFFFF|#FFBF36|#FF8A80|#A5D8FF",
+        bgGradient = "#03040C|#0A0A1E|#120B24",
+        contrastOutline = true,
+        hueBase = 32f, hueSpan = 40f, huePeriod = 11400, textHuePeriod = 4900
     )
 )
 
@@ -351,6 +363,7 @@ fun hueBaseForEffect(effect: String): Float = when (effect) {
     "TYPEWRITER" -> 150f
     "TIME_BG" -> 215f
     "TIME_BG_BREATH" -> 205f
+    "FIREWORK" -> 32f
     "HUE_CYCLE" -> -2f  // 特殊值：全色相 0..360 循环一轮（AHK 桌面时钟原版风格）
     else -> -1f
 }
@@ -376,6 +389,7 @@ fun hueSpanForEffect(effect: String): Float = when (effect) {
     "TYPEWRITER" -> 60f
     "TIME_BG" -> 55f
     "TIME_BG_BREATH" -> 70f
+    "FIREWORK" -> 40f
     else -> 0f
 }
 

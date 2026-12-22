@@ -63,8 +63,11 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke as CanvasStroke
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -84,6 +87,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.runtime.withFrameNanos
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -102,6 +106,8 @@ import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
+import kotlin.math.sqrt
+import kotlin.random.Random
 
 /** 系统字体路径 → Compose FontFamily（失败回退默认字体） */
 private fun fontFamilyOf(path: String): FontFamily = FontFamily(SystemFonts.typefaceOf(path))
@@ -133,20 +139,22 @@ private val EFFECTS = listOf(
     "TYPEWRITER" to "打字机文字 + 呼吸（全屏）",
     "TIME_BG" to "当前时间背景（全屏）",
     // V1.9 新增：时间作为背景水印 + 呼吸版
-    "TIME_BG_BREATH" to "呼吸时间背景（全屏）"
+    "TIME_BG_BREATH" to "呼吸时间背景（全屏）",
+    // V2.1 新增：烟花绽放（一个接一个，间隔不固定）
+    "FIREWORK" to "烟花绽放（全屏）"
 )
 
-/** 需要全屏特效层的效果（V1.9 追加呼吸时间背景） */
+/** 需要全屏特效层的效果（V2.1 追加烟花） */
 private val FULLSCREEN_EFFECTS = setOf(
     "AURORA", "NEBULA", "OCEAN", "SUNSET", "MATRIX_RAIN", "NEON_GRID", "PARTICLE", "TWEEN", "HUE_CYCLE",
     "MESH_GRADIENT", "AURORA_BG", "BUBBLE_BG", "PARTICLES_BG", "FLOW_BG", "MATRIX_RAIN_BG",
-    "TEXT_3D", "TYPEWRITER", "TIME_BG", "TIME_BG_BREATH"
+    "TEXT_3D", "TYPEWRITER", "TIME_BG", "TIME_BG_BREATH", "FIREWORK"
 )
-/** 四种渐变背景 + 粒子/补间/代码雨 + V1.7 六个 + V1.8 三个 + V1.9 呼吸时间：文字强制带阴影 */
+/** 四种渐变背景 + 粒子/补间/代码雨 + V1.7 六个 + V1.8 三个 + V1.9 呼吸时间 + V2.1 烟花：文字强制带阴影 */
 private val SHADOW_EFFECTS = setOf(
     "AURORA", "NEBULA", "OCEAN", "SUNSET", "PARTICLE", "TWEEN", "MATRIX_RAIN", "NEON_GRID",
     "MESH_GRADIENT", "AURORA_BG", "BUBBLE_BG", "PARTICLES_BG", "FLOW_BG", "MATRIX_RAIN_BG",
-    "TEXT_3D", "TYPEWRITER", "TIME_BG", "TIME_BG_BREATH"
+    "TEXT_3D", "TYPEWRITER", "TIME_BG", "TIME_BG_BREATH", "FIREWORK"
 )
 /**
  * V1.8 矩阵雨背景：用户指定字符集（去掉 I/L/O/U/V/W 等易混淆字符与全部日文假名）。
@@ -155,6 +163,75 @@ private val SHADOW_EFFECTS = setOf(
 private const val MATRIX_CHARS = "0123456789ABCDEFGHJKMNPQRSTXYZ\$#@%&*"
 /** 代码雨专用：背景纯黑，绝不使用互补浅色 */
 private const val EFFECT_MATRIX_RAIN = "MATRIX_RAIN"
+
+/**
+ * V2.1 集中调参表（详见 docs/20-V2.1参数修改指南.md）
+ * 所有界面特效参数集中在此，改数值即可调效果，无需翻找 Canvas 内部逻辑。
+ */
+private object FxTuning {
+    // ---- 黑客代码雨 MATRIX_RAIN ----
+    const val CODE_RAIN_PERIOD_MS = 12000      // 下落周期 ms：越大越慢
+    const val CODE_RAIN_FONT_SP = 18f          // 字符大小 sp
+    const val CODE_RAIN_COL_GAP = 1.5f         // 列间距＝实测字宽×此倍数
+    const val CODE_RAIN_ROW_GAP = 1.35f        // 行间距＝实测字高×此倍数
+    const val CODE_RAIN_TRAIL = 12             // 单列拖尾字符数
+
+    // ---- 粒子星爆 PARTICLE ----
+    const val PARTICLE_BURST_SPREAD = 0.62f    // 爆炸最大范围（屏幕短边比例）
+    const val PARTICLE_COUNT = 110             // 粒子数
+
+    // ---- Canvas 粒子 PARTICLES_BG ----
+    const val CANVAS_PARTICLE_COUNT = 64       // 粒子数量
+    const val CANVAS_PARTICLE_LINK_RATIO = 0.30f // 连线距离＝短边×此比例
+    const val CANVAS_PARTICLE_PERIOD_MS = 20000  // 往返周期 ms：越大越慢
+
+    // ---- 矩阵雨背景 MATRIX_RAIN_BG ----
+    const val MATRIX_FPS = 12f                 // 下落速度（每秒推进行数基准）
+    const val MATRIX_FONT_SP = 26f             // 字符大小 sp
+    const val MATRIX_COL_GAP = 1.55f           // 横向字符间距＝实测字宽×此倍数
+    const val MATRIX_ROW_GAP = 1.35f           // 纵向字符间距＝实测字高×此倍数
+    const val MATRIX_TRAIL_LEN = 16            // 拖尾长度（格数）
+    const val MATRIX_SPEED_BASE = 0.22f        // 每列速度基准（行/帧）
+    const val MATRIX_SPEED_STEP = 0.045f       // 每列速度差
+
+    // ---- 3D 立体文字 TEXT_3D ----
+    const val TEXT_3D_LAYERS = 6               // 立体深度（堆叠层数）
+    const val TEXT_3D_STEP_DP = 1f             // 每层偏移 dp（立体强度）
+    const val TEXT_3D_TILT_DEG = 18f           // 倾斜角度
+
+    // ---- 打字机文字 TYPEWRITER ----
+    const val TYPEWRITER_CHAR_DELAY_MS = 90L   // 文字速度（每字毫秒）
+    const val TYPEWRITER_CARET_RATIO = 0.72f   // 光标宽度（字号倍率）
+    const val TYPEWRITER_CARET_ALPHA = 0.92f   // 光标颜色透明度（颜色随字幕色）
+    const val TYPEWRITER_CARET_BLINK_MS = 500L // 光标闪烁周期
+
+    // ---- 呼吸时间背景 TIME_BG_BREATH ----
+    const val BREATH_PERIOD_MS = 6000          // 呼吸频率：一轮 6 秒（舒适呼吸节奏）
+    const val BREATH_HUE_COOL = 196f           // 呼吸颜色·冷（青蓝）
+    const val BREATH_HUE_WARM = 286f           // 呼吸颜色·暖（紫罗兰）
+    const val BREATH_GLOW_MIN = 0.10f          // 呼吸强度下限（光晕 alpha）
+    const val BREATH_GLOW_MAX = 0.58f          // 呼吸强度上限
+    const val BREATH_WASH_MAX = 0.22f          // 整屏色相 wash 上限
+    const val BREATH_WM_ALPHA_MIN = 0.46f      // 水印透明度下限
+    const val BREATH_WM_ALPHA_MAX = 0.96f      // 水印透明度上限
+    const val BREATH_SHADOW_MAX = 20f          // 水印发光最大模糊半径
+
+    // ---- 补间律动 TWEEN ----
+    const val TWEEN_MORPH_PERIOD_MS = 4200     // 不规则→规则聚合周期
+    const val TWEEN_SHAPE_COUNT = 8            // 不规则图形数量
+    const val TWEEN_ROTATE_PERIOD_MS = 60000   // 阵型缓慢旋转周期（参考 anim_rotate.xml）
+
+    // ---- 烟花 FIREWORK ----
+    const val FIREWORK_GRAVITY = 520f          // 重力加速度（屏幕短边=900 基准）
+    const val FIREWORK_MIN_GAP_SEC = 0.65f     // 最小发射间隔（秒）
+    const val FIREWORK_RAND_GAP_SEC = 1.65f    // 附加随机间隔（秒）
+    const val FIREWORK_MAX_PARTICLES = 700     // 同时在场粒子上限（防止低端机卡顿）
+}
+
+/** 时间水印三行配置：text=实时文本，ref=定宽参考串（保证数字变化时槽位不抖动） */
+private data class TimeLine(
+    val text: String, val ref: String, val spBase: Float, val calm: Color, val vivid: Color
+)
 
 /**
  * HSV → Compose Color。色相 h 取任意实数（内部对 360 取模），s/v 为 0~1。
@@ -373,6 +450,11 @@ fun MarqueeTickerScreen(
             modifier = Modifier.matchParentSize()
         )
 
+        // ---- V2.1 烟花层：独立有状态物理引擎，一个接一个、间隔不固定 ----
+        if (settings.marqueeEffect == "FIREWORK") {
+            FireworksOverlay(Modifier.matchParentSize())
+        }
+
         // ---- 特效纹理层（在文字下方）：光斑/粒子/雨滴/补间图形 ----
         if (settings.marqueeEffect in FULLSCREEN_EFFECTS) {
             FullscreenEffect(
@@ -498,8 +580,15 @@ private fun BackdropLayer(
     val particleTransition = rememberInfiniteTransition(label = "particleSlow")
     val particlePhase by particleTransition.animateFloat(
         0f, 1f,
-        infiniteRepeatable(tween<Float>(20000, easing = LinearEasing), RepeatMode.Restart),
+        infiniteRepeatable(tween<Float>(FxTuning.CANVAS_PARTICLE_PERIOD_MS, easing = LinearEasing), RepeatMode.Restart),
         label = "particleSlowPhase"
+    )
+    // V2.1：呼吸时间背景专用 6s 呼吸相位（独立于 12s 慢相位，与人的舒适呼吸节奏一致）
+    val breathTransition = rememberInfiniteTransition(label = "timeBreath")
+    val breathPhase by breathTransition.animateFloat(
+        0f, 1f,
+        infiniteRepeatable(tween<Float>(FxTuning.BREATH_PERIOD_MS, easing = LinearEasing), RepeatMode.Restart),
+        label = "timeBreathPhase"
     )
     // V1.8：矩阵雨背景改为独立的有状态组件（字符固定 + 原位淡出 + 下方出新字符），
     // 不再与其他背景共用无状态 Canvas——否则每帧重算字符必然闪烁。
@@ -720,9 +809,9 @@ private fun BackdropLayer(
                 // Position 完全打散不再规则网格，连线阈值加大→横向/纵向/四周都能连成一团。
                 // 参考 canvas-particles：count/dist/vx,vy 参数同源。
                 drawRect(Color(0xFF0F1117), size = size)
-                val count = 64
+                val count = FxTuning.CANVAS_PARTICLE_COUNT
                 // V2.0：连线阈值按屏幕尺寸取（旧写死 150px，真机上粒子稀疏、连线看不见）
-                val dist = minOf(w, h) * 0.30f
+                val dist = minOf(w, h) * FxTuning.CANVAS_PARTICLE_LINK_RATIO
                 // 每粒独立伪随机初始位置与速度（含正负方向），用 seeds 做稳定哈希
                 val particles = (0 until count).map { i ->
                     val s = seeds[i % seeds.size]
@@ -828,85 +917,105 @@ private fun BackdropLayer(
                 )
             }
             "TIME_BG", "TIME_BG_BREATH" -> {
-                // V2.0 修正（真机 REDMI TURBO4PRO vs 模拟器不一致的根因）：
-                // 旧代码把 Canvas 的 px 尺寸 (minOf(w,h)*0.085) 直接当 .sp 用，
-                // 在高密度屏(≈3x)上字号被再放大 3 倍 → 三行文字相互重叠、横竖屏都显示不全。
-                // 新做法：字号始终用固定 sp，先用 TextMeasurer 量出实际像素宽度，
-                // 再按比例缩放字号去适配可用宽度；并按「实测行高」逐行堆叠，保证任意方向都完整不重叠。
+                // V2.1 需求2/4 重做：
+                // ① 位置稳定：几何（缩放系数 / 行槽宽 / 行高 / 起始 y）全部由「定宽参考串」推算，
+                //    且用等宽字体绘制，秒/分数字每次变化都不会再让文字左右或上下跳动。
+                // ② 呼吸美学：6s 舒适周期 + 青蓝↔紫罗兰冷暖色相渐变 + 光晕/整屏 wash/水印颜色同步起伏，
+                //    强度与频率均可在 FxTuning 中直接调整。
                 val breathing = effect == "TIME_BG_BREATH"
-                val breathe = if (breathing) 0.5f + 0.5f * sin(slow * 6.283f) else 0.5f
+                // 0→1→0 平滑余弦呼吸，起点为最暗，6s 一呼一吸
+                val b = if (breathing) 0.5f - 0.5f * cos(breathPhase * 6.283f) else 0.35f
 
                 // 1) 稳态底色（两特效一致）
                 drawRect(
                     brush = Brush.linearGradient(
-                        listOf(Color(0xFF0B1020), Color(0xFF131A38), Color(0xFF0A1626)),
+                        listOf(Color(0xFF090E1E), Color(0xFF121B3A), Color(0xFF081522)),
                         start = Offset(0f, 0f), end = Offset(w, h)
                     ), size = size
                 )
 
-                // 2) 背景呼吸：增大幅度 + 光晕半径/亮度同步涨缩，肉眼可辨（TIME_BG 保持稳态）
-                val glow = hsv(hue, 0.45f, 0.62f)
+                // 2) 冷暖呼吸色 + 整屏 wash + 径向光晕
+                val cool = hsv(FxTuning.BREATH_HUE_COOL, 0.78f, 0.95f)
+                val warm = hsv(FxTuning.BREATH_HUE_WARM, 0.76f, 0.94f)
+                val breathColor = lerp(cool, warm, b)
                 if (breathing) {
-                    val wash = 0.03f + 0.16f * breathe
+                    val wash = 0.02f + (FxTuning.BREATH_WASH_MAX - 0.02f) * b
                     drawRect(
                         brush = Brush.linearGradient(
-                            listOf(glow.copy(alpha = wash), Color.Transparent, glow.copy(alpha = wash)),
+                            listOf(breathColor.copy(alpha = wash), Color.Transparent, breathColor.copy(alpha = wash)),
                             start = Offset(0f, 0f), end = Offset(w, h)
                         ), size = size, blendMode = BlendMode.Screen
                     )
                 }
-                val glowR = maxOf(w, h) * if (breathing) (0.45f + 0.35f * breathe) else 0.72f
-                val glowA = if (breathing) 0.10f + 0.40f * breathe else 0.18f
+                val glowR = maxOf(w, h) * (0.48f + 0.32f * b)
+                val glowA = if (breathing) {
+                    FxTuning.BREATH_GLOW_MIN + (FxTuning.BREATH_GLOW_MAX - FxTuning.BREATH_GLOW_MIN) * b
+                } else 0.20f
                 drawRect(
                     brush = Brush.radialGradient(
-                        listOf(glow.copy(alpha = glowA), glow.copy(alpha = glowA * 0.35f), Color.Transparent),
+                        listOf(breathColor.copy(alpha = glowA), breathColor.copy(alpha = glowA * 0.35f), Color.Transparent),
                         center = Offset(w * 0.5f, h * 0.42f), radius = glowR
                     ), size = size, blendMode = BlendMode.Screen
                 )
 
-                // 3) 时间水印：按可用宽度自适应缩放 + 按实测行高堆叠，横竖屏都完整、互不重叠
+                // 3) 时间水印：固定参考串定槽位，时间每秒变化只换数字、不动位置
                 if (nowText.isNotBlank()) {
                     val parts = nowText.split(" ")
-                    // (文本, 基准字号sp, 颜色)：日期柔和蓝、星期中蓝、时间最亮白，层次分明
                     val lines = listOf(
-                        Triple(parts.getOrNull(0).orEmpty(), 34f, Color(0xFFBBD7FF)),
-                        Triple(parts.getOrNull(1).orEmpty(), 30f, Color(0xFF8FB8FF)),
-                        Triple(parts.getOrNull(2).orEmpty(), 56f, Color(0xFFFFFFFF))
-                    )
-                    val wmAlpha = if (breathing) 0.28f + 0.55f * breathe else 0.62f
-                    val availW = w * 0.88f
-                    val probeStyle = TextStyle(fontWeight = FontWeight.Bold, fontFamily = FontFamily.Default)
-
-                    // 先按基准字号量出三行中最宽的一行，求统一缩放系数：保证每行都放得进 availW
-                    val maxW = lines.map { (txt, spBase, _) ->
-                        if (txt.isEmpty()) 0f else measurer.measure(txt, probeStyle.copy(fontSize = spBase.sp)).size.width.toFloat()
-                    }.maxOrNull() ?: 1f
-                    var fitScale = (availW / maxW.coerceAtLeast(1f)).coerceIn(0.25f, 1.6f)
-
-                    fun build(s: Float): List<TextLayoutResult> = lines.map { (txt, spBase, col) ->
-                        measurer.measure(
-                            if (txt.isEmpty()) " " else txt,
-                            probeStyle.copy(
-                                color = col.copy(alpha = wmAlpha * if (spBase > 50f) 1f else 0.88f),
-                                fontSize = (spBase * s).sp
-                            )
+                        TimeLine(
+                            parts.getOrNull(0).orEmpty(), "8888年88月88日", 34f,
+                            Color(0xFF9EC4FF), Color(0xFF7CF0FF)
+                        ),
+                        TimeLine(
+                            parts.getOrNull(1).orEmpty(), "星期〇", 30f,
+                            Color(0xFF82A8FF), Color(0xFFC8A8FF)
+                        ),
+                        TimeLine(
+                            parts.getOrNull(2).orEmpty(), "88:88:88", 56f,
+                            Color(0xFFE6F0FF), Color(0xFFFFFFFF)
                         )
+                    )
+                    val wmAlpha = if (breathing) {
+                        FxTuning.BREATH_WM_ALPHA_MIN + (FxTuning.BREATH_WM_ALPHA_MAX - FxTuning.BREATH_WM_ALPHA_MIN) * b
+                    } else 0.72f
+                    val probeStyle = TextStyle(fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
+
+                    // 用参考串计算整体缩放和每行高度——与实际数字无关，保证跨秒零位移
+                    val maxRefW = lines.maxOf { ln ->
+                        measurer.measure(ln.ref, probeStyle.copy(fontSize = ln.spBase.sp)).size.width
+                    }
+                    var fitScale = (w * 0.88f / maxRefW.coerceAtLeast(1f)).coerceIn(0.25f, 1.6f)
+                    fun refHeight(s: Float): Float =
+                        lines.sumOf { ln ->
+                            measurer.measure(ln.ref, probeStyle.copy(fontSize = (ln.spBase * s).sp)).size.height.toDouble()
+                        }.toFloat() + minOf(w, h) * 0.02f * (lines.size - 1)
+
+                    val maxH = h * 0.80f
+                    var totalH = refHeight(fitScale)
+                    if (totalH > maxH) {
+                        fitScale *= (maxH / totalH).coerceAtLeast(0.25f)
+                        totalH = refHeight(fitScale)
                     }
                     val gapPx = minOf(w, h) * 0.02f
-                    fun totalHeight(list: List<TextLayoutResult>) =
-                        list.sumOf { it.size.height.toDouble() }.toFloat() + gapPx * (list.size - 1)
+                    var y = ((h - totalH) / 2f - h * 0.06f).coerceAtLeast(h * 0.03f)
 
-                    var layouts = build(fitScale)
-                    // 横屏高度不足时再按高度收一次，避免三行溢出屏幕
-                    val maxH = h * 0.80f
-                    if (totalHeight(layouts) > maxH) {
-                        fitScale *= (maxH / totalHeight(layouts)).coerceAtLeast(0.25f)
-                        layouts = build(fitScale)
-                    }
-                    var y = ((h - totalHeight(layouts)) / 2f - h * 0.06f).coerceAtLeast(h * 0.03f)
-                    layouts.forEach { layout ->
-                        drawText(layout, topLeft = Offset((w - layout.size.width) / 2f, y))
-                        y += layout.size.height + gapPx
+                    lines.forEach { ln ->
+                        val style = probeStyle.copy(
+                            color = lerp(ln.calm, ln.vivid, b).copy(alpha = wmAlpha),
+                            fontSize = (ln.spBase * fitScale).sp,
+                            shadow = if (breathing) {
+                                Shadow(
+                                    color = breathColor.copy(alpha = 0.22f + 0.58f * b),
+                                    offset = Offset.Zero,
+                                    blurRadius = 4f + FxTuning.BREATH_SHADOW_MAX * b
+                                )
+                            } else Shadow()
+                        )
+                        // 槽宽固定 → 左边缘固定；实际文字不二次居中，杜绝数位变化时的水平抖动
+                        val slotW = measurer.measure(ln.ref, style).size.width
+                        val layout = measurer.measure(ln.text.ifEmpty { " " }, style)
+                        drawText(layout, topLeft = Offset((w - slotW) / 2f, y))
+                        y += measurer.measure(ln.ref, style).size.height + gapPx
                     }
                 }
             }
@@ -935,12 +1044,12 @@ private fun BackdropLayer(
 private fun MatrixRainBackground(modifier: Modifier = Modifier) {
     val measurer = rememberTextMeasurer()
     // 参考参数：帧率(每秒推进行数上限)、字符间距(px，越大越疏)、拖尾格数(越大越长)
-    val cfgSpeed = 12f
+    val cfgSpeed = FxTuning.MATRIX_FPS
     // V2.0 修正（真机字符重叠根因）：旧代码字号用 26.sp，但 cellStep 写死 42f(px)。
     // 高密度屏上 26.sp 实际≈78px，远超 42px 的格子 → 字符互相重叠。
     // 新做法：字号仍用 sp，但列/行步长由「实测渲染字宽」推导，任何密度下都留固定比例空隙。
-    val fontSize = 26.sp
-    val trailLen = 16           // 拖尾长度：字符在原位保留 16 帧后完全淡出
+    val fontSize = FxTuning.MATRIX_FONT_SP.sp
+    val trailLen = FxTuning.MATRIX_TRAIL_LEN     // 拖尾长度：字符在原位保留 N 帧后完全淡出
 
     var tick by remember { mutableIntStateOf(0) }
     LaunchedEffect(Unit) {
@@ -956,8 +1065,8 @@ private fun MatrixRainBackground(modifier: Modifier = Modifier) {
         drawRect(Color(0xFF02080A), size = size)   // 参考页背景 #02080a
         // 实测一个等宽字符的像素尺寸：字宽/高随密度自动变化，步长=字宽×1.55 留足空隙
         val probe = measurer.measure("0", style = TextStyle(fontSize = fontSize, fontFamily = FontFamily.Monospace))
-        val cellW = (probe.size.width * 1.55f).coerceAtLeast(8f)
-        val cellH = (probe.size.height * 1.35f).coerceAtLeast(8f)
+        val cellW = (probe.size.width * FxTuning.MATRIX_COL_GAP).coerceAtLeast(8f)
+        val cellH = (probe.size.height * FxTuning.MATRIX_ROW_GAP).coerceAtLeast(8f)
         val cols = (w / cellW).toInt().coerceAtLeast(1)
         val rows = (h / cellH).toInt().coerceAtLeast(1)
 
@@ -965,7 +1074,7 @@ private fun MatrixRainBackground(modifier: Modifier = Modifier) {
         for (c in 0 until cols) {
             val seed = (c * 37) % 101
             // 每列独立速度（行/帧）与相位；整体放慢，符合用户"放慢"要求
-            val speed = 0.22f + (seed % 6) * 0.045f
+            val speed = FxTuning.MATRIX_SPEED_BASE + (seed % 6) * FxTuning.MATRIX_SPEED_STEP
             val phase = (seed % 17) / 17f
             // 头部行位置（浮点）。到底后按 ~2.5% 概率重置：用 (tick+seed) 的确定性"伪随机"模拟
             // Math.random() > .975 —— 每列每轮到底时是否重置由哈希决定，视觉上错落自然。
@@ -999,6 +1108,250 @@ private fun MatrixRainBackground(modifier: Modifier = Modifier) {
     }
 }
 
+/* ============================================================================
+ * V2.1 烟花特效：参考 I:\HTML\烟花特效.html（CodePen Firework Simulator v2）
+ * 与 https://www.jyshare.com/codedemo/9095/ 的物理参数与视觉层次：
+ *   · 升空弹 → 到顶点爆炸 → 球面均匀星点 + 内芯 pistil + 金色尾迹火花
+ *   · 重力/空气阻尼/拖尾/爆闪/天空提亮，全部按屏幕短边等比缩放（真机/模拟器一致）
+ *   · 发射间隔 = MIN_GAP + random*RAND_GAP（不固定），偶尔双发，一个接一个
+ * ============================================================================ */
+
+/** 烟花星点/火花：vx/vy 单位为 px/s，life 单位 s */
+private data class FwParticle(
+    var x: Float, var y: Float, var vx: Float, var vy: Float,
+    var life: Float, val maxLife: Float, val color: Color,
+    val isSpark: Boolean, val radius: Float, val drag: Float
+)
+
+/** 升空弹：到达 targetY 或升速归零时爆炸 */
+private data class FwShell(
+    var x: Float, var y: Float, var vy: Float,
+    val targetY: Float, val color: Color, val size: Float
+)
+
+/** 爆炸瞬间亮闪（含天空提亮） */
+private data class FwFlash(
+    val x: Float, val y: Float, val radius: Float,
+    var life: Float, val maxLife: Float, val color: Color
+)
+
+/** 独立有状态烟花物理引擎（帧驱动，不随重组重置） */
+private class FireworksEngine {
+    val particles = mutableListOf<FwParticle>()
+    val shells = mutableListOf<FwShell>()
+    val flashes = mutableListOf<FwFlash>()
+    var width = 0f
+    var height = 0f
+    var lastNanos = 0L
+    var nextLaunch = 0.35f
+    var pendingVolley = 0
+    var pendingDelay = 0f
+
+    private val palette = listOf(
+        Color(0xFFFF0043), Color(0xFF14FC56), Color(0xFF1E7FFF),
+        Color(0xFFE60AFF), Color(0xFFFFBF36), Color(0xFFFFFFFF)
+    )
+
+    private fun scaleOf(): Float = (minOf(width, height) / 900f).coerceIn(0.45f, 2.2f)
+    private fun randomColor(): Color = palette[Random.nextInt(palette.size)]
+
+    /** 发射一发：位置/高度/弹径均随机，初速按 g 与上升距离反推 */
+    fun launch() {
+        if (width <= 0f || height <= 0f) return
+        val scale = scaleOf()
+        val x = width * (0.16f + Random.nextFloat() * 0.68f)
+        val targetY = height * (0.14f + Random.nextFloat() * 0.36f)
+        val rise = (height - targetY).coerceAtLeast(100f)
+        val g = FxTuning.FIREWORK_GRAVITY * scale
+        val vy = -sqrt(2f * g * rise) * (0.94f + Random.nextFloat() * 0.12f)
+        shells.add(FwShell(x, height + 4f, vy, targetY, randomColor(), 1f + Random.nextFloat() * 2f))
+    }
+
+    /** 爆炸：球面均匀星点 + 45% 概率内芯 pistil（参考 Shell.burst） */
+    private fun burst(shell: FwShell) {
+        val scale = scaleOf()
+        val size = shell.size
+        val spread = (180f + size * 78f) * scale
+        val speed = spread / 0.96f
+        val count = (34 + size * 20).toInt()
+        val lifeBase = 1.0f + size * 0.22f
+        val twoColor = Random.nextFloat() < 0.35f
+        val colorB = randomColor()
+        flashes.add(FwFlash(shell.x, shell.y, spread * 0.55f, 0.32f, 0.32f, shell.color))
+        for (i in 0 until count) {
+            if (particles.size >= FxTuning.FIREWORK_MAX_PARTICLES) break
+            val a = (i.toFloat() / count) * 6.283f + (Random.nextFloat() - 0.5f) * 0.06f
+            val spd = speed * (0.82f + Random.nextFloat() * 0.32f)
+            val col = if (twoColor && i % 2 == 0) colorB else shell.color
+            particles.add(
+                FwParticle(
+                    shell.x, shell.y, cos(a) * spd, sin(a) * spd,
+                    lifeBase * (0.78f + Random.nextFloat() * 0.44f), lifeBase * 1.22f,
+                    col, false, (1.8f + Random.nextFloat() * 1.4f) * scale, 0.982f
+                )
+            )
+        }
+        if (Random.nextFloat() < 0.45f) {
+            val coreSpeed = speed * 0.45f
+            for (i in 0 until 20) {
+                val a = (i / 20f) * 6.283f
+                particles.add(
+                    FwParticle(
+                        shell.x, shell.y, cos(a) * coreSpeed, sin(a) * coreSpeed,
+                        lifeBase * 0.65f, lifeBase * 0.65f,
+                        Color(0xFFFFFFFF), false, 1.6f * scale, 0.975f
+                    )
+                )
+            }
+        }
+    }
+
+    /** 每帧推进物理；dt 上限 0.05s 防止切后台回来瞬间炸开 */
+    fun update(dt: Float, autoLaunch: Boolean) {
+        if (width <= 0f || height <= 0f) return
+        val g = FxTuning.FIREWORK_GRAVITY * scaleOf()
+        val frame = dt * 60f
+        if (autoLaunch) {
+            nextLaunch -= dt
+            if (nextLaunch <= 0f) {
+                launch()
+                if (Random.nextFloat() < 0.22f) {   // 偶尔补一发，仍以「一个接一个」为主
+                    pendingVolley = 1
+                    pendingDelay = 0.12f + Random.nextFloat() * 0.22f
+                }
+                nextLaunch = FxTuning.FIREWORK_MIN_GAP_SEC +
+                    Random.nextFloat() * FxTuning.FIREWORK_RAND_GAP_SEC
+            }
+            if (pendingVolley > 0) {
+                pendingDelay -= dt
+                if (pendingDelay <= 0f) { launch(); pendingVolley-- }
+            }
+        }
+        for (i in shells.indices.reversed()) {
+            val sh = shells[i]
+            sh.y += sh.vy * dt
+            sh.vy += g * 0.55f * dt
+            if (sh.y <= sh.targetY || sh.vy >= 0f) {
+                burst(sh)
+                shells.removeAt(i)
+            }
+        }
+        for (i in particles.indices.reversed()) {
+            val p = particles[i]
+            p.life -= dt
+            if (p.life <= 0f) { particles.removeAt(i); continue }
+            val drag = kotlin.math.pow(p.drag, frame)
+            p.vx *= drag
+            p.vy = p.vy * drag + g * dt
+            p.x += p.vx * dt
+            p.y += p.vy * dt
+            if (!p.isSpark && p.life > p.maxLife * 0.35f &&
+                Random.nextFloat() < dt * 6f && particles.size < FxTuning.FIREWORK_MAX_PARTICLES
+            ) {
+                particles.add(
+                    FwParticle(
+                        p.x, p.y,
+                        p.vx * 0.25f + (Random.nextFloat() - 0.5f) * 40f,
+                        p.vy * 0.25f + (Random.nextFloat() - 0.5f) * 40f,
+                        0.28f + Random.nextFloat() * 0.25f, 0.53f,
+                        if (Random.nextFloat() < 0.6f) Color(0xFFFFBF36) else Color(0xFFFFFFFF),
+                        true, 1.1f, 0.90f
+                    )
+                )
+            }
+        }
+        for (i in flashes.indices.reversed()) {
+            flashes[i].life -= dt
+            if (flashes[i].life <= 0f) flashes.removeAt(i)
+        }
+    }
+}
+
+/** 烟花全屏绘制层；previewMode 下静态呈现两发已爆开的烟花，方便 @Preview 检视 */
+@Composable
+private fun FireworksOverlay(modifier: Modifier = Modifier, previewMode: Boolean = false) {
+    val engine = remember { FireworksEngine() }
+    var tick by remember { mutableIntStateOf(0) }
+    LaunchedEffect(previewMode) {
+        if (previewMode) {
+            engine.width = 720f
+            engine.height = 420f
+            engine.launch()
+            engine.launch()
+            repeat(42) { engine.update(0.04f, false) }
+            tick++
+        } else {
+            while (isActive) {
+                withFrameNanos { now ->
+                    if (engine.lastNanos == 0L) engine.lastNanos = now
+                    val dt = ((now - engine.lastNanos) / 1_000_000_000f).coerceIn(0f, 0.05f)
+                    engine.lastNanos = now
+                    engine.update(dt, true)
+                }
+                tick++
+            }
+        }
+    }
+    Canvas(modifier) {
+        @Suppress("UNUSED_VARIABLE") val frameTick = tick
+        engine.width = size.width
+        engine.height = size.height
+        drawRect(Color(0xFF03040C), size = size)
+        if (previewMode && engine.particles.isEmpty()) {
+            engine.launch()
+            engine.launch()
+            repeat(42) { engine.update(0.04f, false) }
+        }
+        // 天空提亮（参考 colorSky）+ 爆闪核心
+        for (f in engine.flashes) {
+            val k = (f.life / f.maxLife).coerceIn(0f, 1f)
+            val skyR = maxOf(size.width, size.height) * 0.62f
+            drawCircle(
+                brush = Brush.radialGradient(
+                    listOf(f.color.copy(alpha = 0.14f * k), Color.Transparent),
+                    center = Offset(f.x, f.y), radius = skyR
+                ),
+                radius = skyR, center = Offset(f.x, f.y), blendMode = BlendMode.Screen
+            )
+            val fr = f.radius * (1.3f - 0.3f * k)
+            drawCircle(
+                brush = Brush.radialGradient(
+                    listOf(Color.White.copy(alpha = 0.90f * k), f.color.copy(alpha = 0.35f * k), Color.Transparent),
+                    center = Offset(f.x, f.y), radius = fr
+                ),
+                radius = fr, center = Offset(f.x, f.y), blendMode = BlendMode.Screen
+            )
+        }
+        // 升空弹亮尾
+        engine.shells.forEach { sh ->
+            drawLine(
+                color = Color(0xFFFFD88A).copy(alpha = 0.85f),
+                start = Offset(sh.x, sh.y), end = Offset(sh.x, sh.y + 28f),
+                strokeWidth = 2.2f, cap = StrokeCap.Round
+            )
+            drawCircle(Color.White.copy(alpha = 0.95f), radius = 2.6f, center = Offset(sh.x, sh.y))
+        }
+        // 星点拖尾（Screen 混合，亮而不糊）
+        engine.particles.forEach { p ->
+            val a = (p.life / p.maxLife).coerceIn(0f, 1f)
+            val tail = if (p.isSpark) 0.02f else 0.038f
+            drawLine(
+                color = p.color.copy(alpha = a * (if (p.isSpark) 0.7f else 0.9f)),
+                start = Offset(p.x - p.vx * tail, p.y - p.vy * tail),
+                end = Offset(p.x, p.y),
+                strokeWidth = p.radius * (if (p.isSpark) 0.8f else 1.2f),
+                cap = StrokeCap.Round, blendMode = BlendMode.Screen
+            )
+            if (!p.isSpark) {
+                drawCircle(
+                    p.color.copy(alpha = a), radius = p.radius * 0.85f,
+                    center = Offset(p.x, p.y), blendMode = BlendMode.Screen
+                )
+            }
+        }
+    }
+}
+
 /**
  * 特效纹理层 V1.6：
  *   - NEON_GRID：扩散光晕波纹
@@ -1022,8 +1375,22 @@ private fun FullscreenEffect(
     val slowTransitionFx = rememberInfiniteTransition(label = "fxSlow")
     val rainProgress by slowTransitionFx.animateFloat(
         0f, 1f,
-        infiniteRepeatable(tween<Float>(12000, easing = LinearEasing), RepeatMode.Restart),
+        infiniteRepeatable(tween<Float>(FxTuning.CODE_RAIN_PERIOD_MS, easing = LinearEasing), RepeatMode.Restart),
         label = "fxSlowPhase"
+    )
+    // V2.1：补间律动专用「不规则→规则」聚合相位（4200ms，缓入缓出，往返）
+    val morphTransition = rememberInfiniteTransition(label = "tweenMorph")
+    val morph by morphTransition.animateFloat(
+        0f, 1f,
+        infiniteRepeatable(tween<Float>(FxTuning.TWEEN_MORPH_PERIOD_MS, easing = EaseInOutCubic), RepeatMode.Reverse),
+        label = "tweenMorphPhase"
+    )
+    // V2.1：阵型缓慢整体旋转（参考 kongpf8848/Animation anim_rotate.xml 60000ms）
+    val rotateTransition = rememberInfiniteTransition(label = "tweenRotate")
+    val slowAngle by rotateTransition.animateFloat(
+        0f, 1f,
+        infiniteRepeatable(tween<Float>(FxTuning.TWEEN_ROTATE_PERIOD_MS, easing = LinearEasing), RepeatMode.Restart),
+        label = "tweenRotatePhase"
     )
     Canvas(modifier) {
         val w = size.width
@@ -1060,10 +1427,10 @@ private fun FullscreenEffect(
                 val chars = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz<>{}[]()/\\|=+-*\$%&@!?:;."
                 // V2.0 修正：字号用 sp，列宽/行距由实测字宽推导（不再写死 22/21px），
                 // 高密度屏不再重叠；速度改用 12s 慢相位，一屏约 12s 落完，清晰可辨。
-                val fontSize = 18.sp
+                val fontSize = FxTuning.CODE_RAIN_FONT_SP.sp
                 val probe = measurer.measure("0", style = TextStyle(fontSize = fontSize, fontFamily = FontFamily.Monospace))
-                val colW = (probe.size.width * 1.5f).coerceAtLeast(8f)
-                val rowStep = (probe.size.height * 1.35f).coerceAtLeast(8f)
+                val colW = (probe.size.width * FxTuning.CODE_RAIN_COL_GAP).coerceAtLeast(8f)
+                val rowStep = (probe.size.height * FxTuning.CODE_RAIN_ROW_GAP).coerceAtLeast(8f)
                 val cols = (w / colW).toInt().coerceAtLeast(1)
                 for (c in 0 until cols) {
                     val seed = (c * 37) % 23
@@ -1071,7 +1438,7 @@ private fun FullscreenEffect(
                     val cycles = (seed % 3) + 1
                     val pr = (rainProgress * cycles + seed / 23f) % 1f
                     val headY = pr * (h + rowStep * 8f) - rowStep * 4f
-                    val trail = 12
+                    val trail = FxTuning.CODE_RAIN_TRAIL
                     for (k in 0 until trail) {
                         val yy = headY - k * rowStep
                         if (yy in -rowStep..h) {
@@ -1096,15 +1463,15 @@ private fun FullscreenEffect(
                 val cx = w * 0.5f
                 val cy = h * 0.52f
                 val golden = 137.508f   // 黄金角，粒子分布均匀不重复
-                val count = 110
+                val count = FxTuning.PARTICLE_COUNT
                 for (i in 0 until count) {
                     val angle = Math.toRadians((i * golden).toDouble()).toFloat()
                     val speed = 0.28f + (i % 9) * 0.075f
                     val t = progress                       // 0..1，一轮即一次爆炸
                     val damping = (1f - t * 0.45f).coerceAtLeast(0.1f)
                     val travel = speed * t * damping
-                    val x = cx + cos(angle) * travel * w * 0.62f
-                    val y = cy + sin(angle) * travel * h * 0.62f + 0.16f * h * t * t  // 重力
+                    val x = cx + cos(angle) * travel * w * FxTuning.PARTICLE_BURST_SPREAD
+                    val y = cy + sin(angle) * travel * h * FxTuning.PARTICLE_BURST_SPREAD + 0.16f * h * t * t  // 重力
                     if (x in 0f..w && y in 0f..h) {
                         val alpha = (1f - t).coerceIn(0f, 1f)
                         val c = flow[i % flow.size]
@@ -1122,35 +1489,99 @@ private fun FullscreenEffect(
                 }
             }
             "TWEEN" -> {
-                // 四类补间运动的几何元素：平移方块、缩放圆、旋转环、透明度星点
-                val t = progress * 6.283f
-                // translate：左右往返方块
-                val tx = w * (0.12f + 0.12f * (1f + sin(t)) )
-                drawRect(
-                    brush = Brush.linearGradient(listOf(flow[0].copy(alpha = 0.35f), Color.Transparent)),
-                    topLeft = Offset(tx, h * 0.18f), size = Size(w * 0.16f, h * 0.16f)
-                )
-                // scale：呼吸圆
-                val sr = h * (0.06f + 0.05f * (1f + sin(t * 0.7f)) / 2f)
-                drawCircle(
-                    brush = Brush.radialGradient(listOf(flow[1].copy(alpha = 0.42f), Color.Transparent)),
-                    radius = sr, center = Offset(w * 0.82f, h * 0.28f)
-                )
-                // rotate：旋转虚线环（用弧段模拟）
-                for (i in 0 until 12) {
-                    val a = t + i * 0.5236f
-                    drawCircle(
-                        color = flow[2].copy(alpha = 0.30f),
-                        radius = 4f, center = Offset(w * 0.5f + cos(a) * w * 0.3f, h * 0.5f + sin(a) * h * 0.3f)
-                    )
-                }
-                // alpha：明暗呼吸光斑
+                // V2.1 重做：参考 kongpf8848/Animation 的补间参数
+                //   · scale_rotate.xml / my_scale_action.xml：duration 2000ms，scale 0→1 / 0→1.4，
+                //     rotate 0→355°，accelerate_decelerate_interpolator
+                //   · scale_with_alpha.xml：alpha 0.5→1.0 + scale 1.0→1.8 组合补间
+                //   · anim_rotate.xml：0→360° / 60000ms 缓慢整体旋转
+                //   · 各元素错峰 startOffset，形成层次而非齐步走
+                // 本特效让 N 个「不规则多边形」从散乱位置/角度/尺寸补间聚合为「规则八重花环」，
+                // 再柔和散开，配合中心光晕与规则连线，得到舒适、有秩序感的律动，不再是 3 个相同图形往返。
+                val n = FxTuning.TWEEN_SHAPE_COUNT
+                val center = Offset(w * 0.5f, h * 0.5f)
+                val ringR = minOf(w, h) * 0.27f
+                val ringRot = slowAngle * 6.283f
+                val settled = (morph - 0.28f).coerceIn(0f, 1f) / 0.72f
+
+                // 中心组合光晕（alpha 0.5→1.0 + scale 1.0→1.8，参考 scale_with_alpha.xml）
                 drawCircle(
                     brush = Brush.radialGradient(
-                        listOf(flow[3].copy(alpha = 0.25f + 0.2f * abs(sin(t * 1.3f))), Color.Transparent)
+                        listOf(
+                            flow[0].copy(alpha = 0.08f + 0.24f * settled),
+                            flow[1].copy(alpha = 0.04f + 0.10f * settled),
+                            Color.Transparent
+                        ),
+                        center = center, radius = minOf(w, h) * (0.16f + 0.16f * settled)
                     ),
-                    radius = h * 0.3f, center = Offset(w * 0.3f, h * 0.78f)
+                    radius = minOf(w, h) * (0.16f + 0.16f * settled),
+                    center = center, blendMode = BlendMode.Screen
                 )
+
+                val positions = ArrayList<Offset>(n)
+                for (i in 0 until n) {
+                    val s0 = ((i * 37) % 100) / 100f
+                    val s1 = ((i * 61) % 100) / 100f
+                    val s2 = ((i * 89) % 100) / 100f
+                    // 错峰补间（类似 startOffset）+ 先加减速缓动（accelerate_decelerate）
+                    val local = FastOutSlowInEasing.transform((morph * 1.32f - i * 0.04f).coerceIn(0f, 1f))
+                    val angle = ringRot + i * (6.283f / n)
+                    val tx = center.x + cos(angle) * ringR
+                    val ty = center.y + sin(angle) * ringR
+                    val sx = w * (0.10f + 0.80f * s0)
+                    val sy = h * (0.10f + 0.80f * s1)
+                    val x = sx + (tx - sx) * local
+                    val y = sy + (ty - sy) * local
+                    positions.add(Offset(x, y))
+
+                    // 不规则多边形：边数 3~7、顶点半径带确定性扰动
+                    val sides = 3 + (i % 5)
+                    val rad = minOf(w, h) * (0.040f + 0.022f * s2) * (0.72f + 0.78f * local)
+                    val rot = s0 * 6.283f * (1f - local) + (angle + 0.4f) * local
+                    val p = Path()
+                    for (k in 0 until sides) {
+                        val a = rot + k * (6.283f / sides)
+                        val jitter = 0.72f + 0.42f * (((i * 13 + k * 29) % 17) / 16f) * (1f - 0.55f * local)
+                        val px = x + cos(a) * rad * jitter
+                        val py = y + sin(a) * rad * jitter
+                        if (k == 0) p.moveTo(px, py) else p.lineTo(px, py)
+                    }
+                    p.close()
+                    val c = flow[i % flow.size]
+                    drawPath(
+                        path = p,
+                        brush = Brush.linearGradient(
+                            listOf(c.copy(alpha = 0.22f + 0.36f * local), c.copy(alpha = 0.08f + 0.14f * local)),
+                            start = Offset(x - rad, y - rad), end = Offset(x + rad, y + rad)
+                        ),
+                        blendMode = BlendMode.Screen
+                    )
+                    drawPath(path = p, color = c.copy(alpha = 0.28f + 0.48f * local), style = CanvasStroke(width = 1.5f))
+                }
+
+                // 聚合到位后浮现规则八边形连线 + 同心环，强化「由不规则补间成规则图形」
+                if (settled > 0.01f) {
+                    for (i in 0 until n) {
+                        val a = positions[i]
+                        val b = positions[(i + 1) % n]
+                        drawLine(
+                            color = flow[i % flow.size].copy(alpha = 0.10f + 0.42f * settled),
+                            start = a, end = b, strokeWidth = 1.2f + 1.2f * settled
+                        )
+                        drawLine(
+                            color = flow[i % flow.size].copy(alpha = 0.05f + 0.20f * settled),
+                            start = center, end = a, strokeWidth = 1f
+                        )
+                    }
+                    drawCircle(
+                        color = flow[1].copy(alpha = 0.10f + 0.36f * settled),
+                        radius = ringR * 0.52f, center = center, style = CanvasStroke(width = 1.6f)
+                    )
+                    drawCircle(
+                        color = flow[2].copy(alpha = 0.06f + 0.22f * settled),
+                        radius = ringR * (0.68f + 0.03f * sin(morph * 6.283f)),
+                        center = center, style = CanvasStroke(width = 1.2f)
+                    )
+                }
             }
             "HUE_CYCLE" -> {
                 // 桌面时钟风格：极淡光波，整屏色相由外层 bgHue 循环承担
@@ -1195,7 +1626,7 @@ private fun TickerText(
         "AURORA", "NEBULA", "OCEAN", "SUNSET", "PARTICLE", "TWEEN", "NEON_GRID",
         "MESH_GRADIENT", "AURORA_BG", "BUBBLE_BG", "PARTICLES_BG", "FLOW_BG" ->
             Shadow(blurRadius = 14f, offset = Offset(0f, 6f), color = Color.Black.copy(alpha = 0.8f))
-        "TEXT_3D", "TYPEWRITER", "TIME_BG", "TIME_BG_BREATH" ->
+        "TEXT_3D", "TYPEWRITER", "TIME_BG", "TIME_BG_BREATH", "FIREWORK" ->
             Shadow(blurRadius = 10f, offset = Offset(0f, 4f), color = Color.Black.copy(alpha = 0.7f))
         else -> Shadow(blurRadius = 0f)
     }
@@ -1315,7 +1746,8 @@ private fun Extruded3DText(
     val density = LocalDensity.current
     val tiltTransition = rememberInfiniteTransition(label = "tilt3d")
     val tilt by tiltTransition.animateFloat(
-        0f, 18f, infiniteRepeatable(tween<Float>(2600, easing = EaseInOutSine), RepeatMode.Reverse),
+        0f, FxTuning.TEXT_3D_TILT_DEG,
+        infiniteRepeatable(tween<Float>(2600, easing = EaseInOutSine), RepeatMode.Reverse),
         label = "tilt3dAngle"
     )
     // 6 层由深到浅（对应最远层 i=6 → 最近层 i=1），每往下一层颜色加深一档
@@ -1339,13 +1771,16 @@ private fun Extruded3DText(
                 }
             }
     ) {
-        // 从最深一层(i=6)画到最浅(i=1)，每层右下偏移 i 个单位，色阶逐级变浅
-        for (i in 6 downTo 1) {
+        // 从最深一层画到最浅一层，每层右下偏移 i×TEXT_3D_STEP_DP，色阶逐级变浅
+        for (i in FxTuning.TEXT_3D_LAYERS downTo 1) {
             Text(
                 text,
-                style = noBrushStyle.copy(color = extrudeColors[6 - i], shadow = Shadow()),
+                style = noBrushStyle.copy(
+                    color = extrudeColors[(FxTuning.TEXT_3D_LAYERS - i) % extrudeColors.size],
+                    shadow = Shadow()
+                ),
                 maxLines = 1, softWrap = false, overflow = TextOverflow.Visible,
-                modifier = Modifier.offset(x = i.dp, y = i.dp)
+                modifier = Modifier.offset(x = (i * FxTuning.TEXT_3D_STEP_DP).dp, y = (i * FxTuning.TEXT_3D_STEP_DP).dp)
             )
         }
         // 凹陷高光：底部 1px 浅色亮边（0 1px 0 #f2f5ff）+ 顶部暗影
@@ -1384,27 +1819,34 @@ private fun TypewriterText(
     var caretVisible by remember { mutableStateOf(true) }
     LaunchedEffect(text) {
         while (isActive) {
-            // 逐字敲出（参考页 90ms/字）
-            while (shown < text.length) { delay(90); shown++ }
+            // 逐字敲出（速度由 FxTuning.TYPEWRITER_CHAR_DELAY_MS 控制）
+            while (shown < text.length) { delay(FxTuning.TYPEWRITER_CHAR_DELAY_MS); shown++ }
             delay(1800)                       // 显示完成后停留
             shown = 0                         // 一次性清空（不再逐字删除）
             delay(600)                        // 清空后停顿，再进入下一轮
         }
     }
     LaunchedEffect(Unit) {
-        while (isActive) { delay(500); caretVisible = !caretVisible }   // 光标 0.5s 闪烁
+        while (isActive) {
+            delay(FxTuning.TYPEWRITER_CARET_BLINK_MS)
+            caretVisible = !caretVisible
+        }
     }
     // 系统纯文字：不套 brush / shadow / 描边
     val plain = TextStyle.Default.copy(
         fontFamily = fontFamily, fontSize = fontSize.sp, color = color,
         textAlign = TextAlign.Start
     )
+    val caretColor = color.copy(alpha = FxTuning.TYPEWRITER_CARET_ALPHA)
     val annotated = buildAnnotatedString {
         append(text.take(shown))
         if (caretVisible) {
-            // V2.0：光标收窄——用单个窄空格 + 稍小字号，方块更细，不再像两个大空格那么宽
+            // V2.0：光标收窄——单个窄空格 + 字号倍率；宽度/颜色均由 FxTuning 控制
             withStyle(
-                SpanStyle(background = color, color = color, fontSize = (fontSize * 0.72f).sp)
+                SpanStyle(
+                    background = caretColor, color = caretColor,
+                    fontSize = (fontSize * FxTuning.TYPEWRITER_CARET_RATIO).sp
+                )
             ) { append(" ") }
         }
     }
@@ -1797,6 +2239,37 @@ private fun TypewriterStandalonePreview() {
             TypewriterText(
                 text = "时历 · 逐字敲出，屏幕放不下会自动换行显示完整内容",
                 fontSize = 34, color = Color(0xFF7CFFB2), fontFamily = FontFamily.Monospace
+            )
+        }
+    }
+}
+
+/** V2.1 预览：补间律动（多个不规则图形补间成规则八重花环）。 */
+@Preview(name = "V2.1 补间律动背景", showBackground = true, widthDp = 360, heightDp = 360)
+@Composable
+private fun TweenMorphPreview() {
+    ShiLiTheme {
+        Box(Modifier.fillMaxSize().background(Color(0xFF0B0616))) {
+            FullscreenEffect(
+                effect = "TWEEN", progress = 0.6f, accent = Color(0xFFFFB74D),
+                hue = 315f, textGradient = hueGradient(315f, 6, 45f, 0.9f, 0.98f),
+                modifier = Modifier.fillMaxSize()
+            )
+        }
+    }
+}
+
+/** V2.1 预览：烟花绽放（升空弹 + 球面爆裂星点 + 金色火花）。 */
+@Preview(name = "V2.1 烟花绽放", showBackground = true, widthDp = 360, heightDp = 420)
+@Composable
+private fun FireworksPreview() {
+    ShiLiTheme {
+        Box(Modifier.fillMaxSize()) {
+            FireworksOverlay(Modifier.fillMaxSize(), previewMode = true)
+            TickerText(
+                text = "时历 · 烟花绽放", fontSize = 30, color = Color.White,
+                brush = null, fontFamily = FontFamily.Default, effect = "FIREWORK", progress = 0f,
+                contrastColor = Color.Black.copy(alpha = 0.6f), plateColor = null
             )
         }
     }
