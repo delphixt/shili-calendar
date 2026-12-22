@@ -1241,7 +1241,7 @@ private class FireworksEngine {
             val p = particles[i]
             p.life -= dt
             if (p.life <= 0f) { particles.removeAt(i); continue }
-            val drag = kotlin.math.pow(p.drag, frame)
+            val drag = p.drag.pow(frame)
             p.vx *= drag
             p.vy = p.vy * drag + g * dt
             p.x += p.vx * dt
