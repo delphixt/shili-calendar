@@ -3,18 +3,19 @@
  * 作用：
  *   1) 作为 GlanceAppWidgetReceiver，响应系统添加/更新/删除小部件；
  *   2) 首次添加时注册 60 秒分钟级刷新闹钟（方案 A）；
- *   3) 收到自定义 REFRESH 广播时异步重绘所有小部件实例。
- * 教学注释：BroadcastReceiver 的 onReceive 主线必须在几秒内结束，
- * 因此耗时的数据读取 + RemoteViews 重绘放到 goAsync 协程中执行。
+ *   3) 收到自定义 REFRESH 广播时，转发标准 APPWIDGET_UPDATE 让 Glance 内部异步重绘。
+ * 教学注释：Glance 的 goAsync / updateAll 属于实验性 API；这里转发系统标准
+ * APPWIDGET_UPDATE 广播，由 GlanceAppWidgetReceiver 自带 SessionManager 完成异步绘制，
+ * 既稳定又无需额外 OptIn。
  */
 package com.shili.calendar.widget
 
 import android.appwidget.AppWidgetManager
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
-import kotlinx.coroutines.Dispatchers
 
 class CountdownWidgetReceiver : GlanceAppWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = CountdownGlanceWidget()
@@ -32,10 +33,13 @@ class CountdownWidgetReceiver : GlanceAppWidgetReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         super.onReceive(context, intent)
         if (intent.action == ACTION_WIDGET_REFRESH) {
-            // 显式使用 Glance 的挂起版本 goAsync（而非 BroadcastReceiver.goAsync()）
-            androidx.glance.appwidget.goAsync(this, Dispatchers.Default) {
-                CountdownGlanceWidget().updateAll(context.applicationContext)
-            }
+            val ids = AppWidgetManager.getInstance(context)
+                .getAppWidgetIds(ComponentName(context, CountdownWidgetReceiver::class.java))
+            if (ids.isEmpty()) return
+            val update = Intent(context, CountdownWidgetReceiver::class.java)
+                .setAction(AppWidgetManager.ACTION_APPWIDGET_UPDATE)
+                .putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, ids)
+            context.sendBroadcast(update)
         }
     }
 }
