@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
@@ -39,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
+import androidx.glance.background as glanceBackground
 import androidx.glance.LocalSize
 import androidx.glance.action.ActionParameters
 import androidx.glance.action.actionParametersOf
@@ -53,7 +55,6 @@ import androidx.glance.layout.Box as GlanceBox
 import androidx.glance.layout.Column as GlanceColumn
 import androidx.glance.layout.Row as GlanceRow
 import androidx.glance.layout.Spacer as GlanceSpacer
-import androidx.glance.layout.defaultWeight
 import androidx.glance.layout.fillMaxSize as glanceFillMaxSize
 import androidx.glance.layout.fillMaxWidth as glanceFillMaxWidth
 import androidx.glance.layout.height as glanceHeight
@@ -61,6 +62,7 @@ import androidx.glance.layout.padding as glancePadding
 import androidx.glance.text.FontWeight as GlanceFontWeight
 import androidx.glance.text.Text as GlanceText
 import androidx.glance.text.TextStyle as GlanceTextStyle
+import androidx.glance.unit.ColorProvider
 import com.shili.calendar.MainActivity
 import java.time.LocalDate
 
@@ -74,6 +76,9 @@ private val WIDGET_SIZES = setOf(
 
 /** 点击行时传入 MainActivity 的事件 ID 键 */
 private val EVENT_ID_KEY = ActionParameters.Key<Long>(EXTRA_EVENT_ID)
+
+/** Glance 的 Text/background 需要 ColorProvider 而非直接 Color（支持深浅色主题） */
+private fun cp(color: Color): ColorProvider = ColorProvider(color)
 
 class CountdownGlanceWidget : GlanceAppWidget() {
     override val sizeMode: SizeMode = SizeMode.Responsive(WIDGET_SIZES)
@@ -101,17 +106,17 @@ private fun CountdownWidgetContent(summary: WidgetSummary) {
         modifier = GlanceModifier
             .glanceFillMaxSize()
             .glancePadding(10.dp)
-            .background(Color(0xFF0F162B))
+            .glanceBackground(cp(Color(0xFF0F162B)))
             .cornerRadius(14.dp)
     ) {
         GlanceText(
             text = "时历 · 倒计时",
-            style = GlanceTextStyle(color = Color(0xFF9EC4FF), fontSize = 11.sp, fontWeight = GlanceFontWeight.Bold),
+            style = GlanceTextStyle(color = cp(Color(0xFF9EC4FF)), fontSize = 11.sp, fontWeight = GlanceFontWeight.Bold),
             maxLines = 1
         )
         GlanceText(
             text = summary.todayText,
-            style = GlanceTextStyle(color = Color(0xFFB8C9E8), fontSize = 9.sp),
+            style = GlanceTextStyle(color = cp(Color(0xFFB8C9E8)), fontSize = 9.sp),
             maxLines = 1
         )
         GlanceSpacer(GlanceModifier.glanceHeight(4.dp))
@@ -119,7 +124,7 @@ private fun CountdownWidgetContent(summary: WidgetSummary) {
         if (rows.isEmpty()) {
             GlanceText(
                 text = "暂无倒计时，打开 App 添加",
-                style = GlanceTextStyle(color = Color(0xFF93A6CB), fontSize = 10.sp)
+                style = GlanceTextStyle(color = cp(Color(0xFF93A6CB)), fontSize = 10.sp)
             )
         } else {
             rows.forEach { row -> WidgetRow(row) }
@@ -152,7 +157,7 @@ private fun WidgetRow(row: WidgetCountdownRow) {
             GlanceText(
                 text = row.title,
                 style = GlanceTextStyle(
-                    color = Color(0xFFF3F7FF),
+                    color = cp(Color(0xFFF3F7FF)),
                     fontSize = 10.sp,
                     fontWeight = GlanceFontWeight.Bold
                 ),
@@ -163,7 +168,7 @@ private fun WidgetRow(row: WidgetCountdownRow) {
             GlanceText(
                 text = row.remainingText,
                 style = GlanceTextStyle(
-                    color = accent,
+                    color = cp(accent),
                     fontSize = 9.sp,
                     fontWeight = GlanceFontWeight.Bold
                 ),
@@ -172,7 +177,7 @@ private fun WidgetRow(row: WidgetCountdownRow) {
             GlanceText(
                 text = row.resolvedDate.toString(),
                 style = GlanceTextStyle(
-                    color = Color(0xFF8FA3C8),
+                    color = cp(Color(0xFF8FA3C8)),
                     fontSize = 8.sp
                 ),
                 maxLines = 1
