@@ -6,8 +6,9 @@
 -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- 权限清单：本 App 只需要网络（预留节假日在线更新），无相机/定位/通讯录等敏感权限 -->
+    <!-- 权限清单：网络（预留节假日在线更新）+ 开机自启恢复小部件分钟级刷新；无相机/定位/通讯录等敏感权限 -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
     <application
         android:name=".ShiLiApp"
@@ -23,6 +24,7 @@
         <activity
             android:name=".MainActivity"
             android:exported="true"
+            android:launchMode="singleTop"
             android:label="@string/app_name"
             android:theme="@style/Theme.ShiLi"
             android:windowSoftInputMode="adjustResize">
@@ -31,5 +33,28 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- V2.2 桌面小部件接收器：Glance 宿主 + 分钟级刷新广播 -->
+        <receiver
+            android:name=".widget.CountdownWidgetReceiver"
+            android:exported="true"
+            android:label="@string/app_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/countdown_widget_info" />
+        </receiver>
+
+        <!-- 开机后重新注册小部件分钟级刷新闹钟 -->
+        <receiver
+            android:name=".widget.WidgetBootReceiver"
+            android:enabled="true"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
     </application>
 </manifest>

@@ -40,10 +40,18 @@ import com.shili.calendar.ui.theme.ShiLiTheme
 import com.shili.calendar.util.CountdownVmFactory
 import com.shili.calendar.util.rememberCopyText
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 
 /** 倒计时路由：持有 ViewModel、编辑弹窗与删除确认状态 */
 @Composable
-fun CountdownRoute(gateway: CalendarGateway, repo: EventRepository, settingsFlow: Flow<AppSettings>) {
+fun CountdownRoute(
+    gateway: CalendarGateway,
+    repo: EventRepository,
+    settingsFlow: Flow<AppSettings>,
+    /** V2.2 需求5：桌面小部件点击带来的事件 ID，直接打开对应倒计时详情 */
+    openEventId: Long? = null,
+    onDeepLinkHandled: () -> Unit = {}
+) {
     val vm: CountdownViewModel = viewModel(factory = CountdownVmFactory(repo, gateway, settingsFlow))
     val state by vm.uiState.collectAsState()
 
@@ -51,6 +59,17 @@ fun CountdownRoute(gateway: CalendarGateway, repo: EventRepository, settingsFlow
     var editorTarget by remember { mutableStateOf<CountdownEvent?>(null) }
     var pendingDelete by remember { mutableStateOf<CountdownEvent?>(null) }
     val copy = rememberCopyText()
+
+    LaunchedEffect(openEventId) {
+        if (openEventId != null) {
+            val target = repo.allEvents().first().firstOrNull { it.id == openEventId }
+            if (target != null) {
+                editorTarget = target
+                showEditor = true
+            }
+            onDeepLinkHandled()
+        }
+    }
 
     Box(Modifier.fillMaxSize()) {
         CountdownContent(

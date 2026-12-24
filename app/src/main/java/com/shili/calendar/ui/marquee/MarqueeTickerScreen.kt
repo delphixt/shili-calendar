@@ -184,7 +184,7 @@ private object FxTuning {
     // ---- Canvas 粒子 PARTICLES_BG ----
     const val CANVAS_PARTICLE_COUNT = 64       // 粒子数量
     const val CANVAS_PARTICLE_LINK_RATIO = 0.30f // 连线距离＝短边×此比例
-    const val CANVAS_PARTICLE_PERIOD_MS = 20000  // 往返周期 ms：越大越慢
+    const val CANVAS_PARTICLE_PERIOD_MS = 36000  // 往返周期 ms：越大越慢（V2.2 再放慢）
 
     // ---- 矩阵雨背景 MATRIX_RAIN_BG ----
     const val MATRIX_FPS = 12f                 // 下落速度（每秒推进行数基准）
@@ -196,12 +196,12 @@ private object FxTuning {
     const val MATRIX_SPEED_STEP = 0.045f       // 每列速度差
 
     // ---- 3D 立体文字 TEXT_3D ----
-    const val TEXT_3D_LAYERS = 6               // 立体深度（堆叠层数）
-    const val TEXT_3D_STEP_DP = 1f             // 每层偏移 dp（立体强度）
-    const val TEXT_3D_TILT_DEG = 18f           // 倾斜角度
+    const val TEXT_3D_LAYERS = 14              // 立体深度（堆叠层数，V2.2 强化厚度）
+    const val TEXT_3D_STEP_DP = 2.2f           // 每层偏移 dp（立体强度，V2.2 加大）
+    const val TEXT_3D_TILT_DEG = 24f           // 倾斜角度（透视更明显）
 
     // ---- 打字机文字 TYPEWRITER ----
-    const val TYPEWRITER_CHAR_DELAY_MS = 90L   // 文字速度（每字毫秒）
+    const val TYPEWRITER_CHAR_DELAY_MS = 160L  // 文字速度（每字毫秒，V2.2 放慢）
     const val TYPEWRITER_CARET_RATIO = 0.72f   // 光标宽度（字号倍率）
     const val TYPEWRITER_CARET_ALPHA = 0.92f   // 光标颜色透明度（颜色随字幕色）
     const val TYPEWRITER_CARET_BLINK_MS = 500L // 光标闪烁周期
@@ -292,6 +292,9 @@ fun MarqueeTickerScreen(
     DisposableEffect(settings.marqueeFullscreen, activity) {
         val window = activity?.window
         if (window != null) {
+            // V2.2 需求2：字幕界面常亮不熄屏。进入字幕页申请 FLAG_KEEP_SCREEN_ON，
+            // 离开（或 Compose 预览销毁）时立即释放，避免影响其他页面耗电。
+            window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             val controller = WindowInsetsControllerCompat(window, view)
             if (settings.marqueeFullscreen) {
                 WindowCompat.setDecorFitsSystemWindows(window, false)
@@ -309,6 +312,7 @@ fun MarqueeTickerScreen(
         }
         onDispose {
             if (window != null) {
+                window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                 WindowCompat.setDecorFitsSystemWindows(window, true)
                 WindowInsetsControllerCompat(window, view).show(WindowInsetsCompat.Type.systemBars())
                 window.attributes = window.attributes.apply {
@@ -676,9 +680,10 @@ private fun BackdropLayer(
                 )
                 spots.forEachIndexed { i, (px, py, rr) ->
                     val c = textColors[i % textColors.size]
+                    // V2.2 无缝闭环：所有三角波频率必须为整数（1/2），progress 0→1 时首尾完全重合
                     val cx = (px + 0.13f * sin(t + i * 1.3f)) * w
-                    val cy = (py + 0.11f * cos(t * 0.8f + i * 0.9f)) * h
-                    val radius = rr * maxOf(w, h) * (1f + 0.12f * sin(t * 0.6f + i))
+                    val cy = (py + 0.11f * cos(t * 2f + i * 0.9f)) * h
+                    val radius = rr * maxOf(w, h) * (1f + 0.12f * sin(t + i))
                     drawCircle(
                         brush = Brush.radialGradient(
                             listOf(c.copy(alpha = 0.82f), c.copy(alpha = 0.30f), Color.Transparent),
@@ -715,9 +720,10 @@ private fun BackdropLayer(
                 )
                 meshPos.forEachIndexed { i, a ->
                     val c = meshColors[i % meshColors.size]
+                    // V2.2 无缝闭环：0.9 / 0.7 等非整数频率会在 slow=1→0 时跳变，统一改为整数 1/2
                     val cx = (a[0] + 0.10f * sin(t + i * 1.1f)) * w
-                    val cy = (a[1] + 0.09f * cos(t * 0.9f + i * 0.8f)) * h
-                    val rr = a[2] * maxOf(w, h) * (1f + 0.16f * sin(t * 0.7f + i))
+                    val cy = (a[1] + 0.09f * cos(t * 2f + i * 0.8f)) * h
+                    val rr = a[2] * maxOf(w, h) * (1f + 0.16f * sin(t + i))
                     drawCircle(
                         brush = Brush.radialGradient(
                             listOf(c.copy(alpha = 0.80f), c.copy(alpha = 0.28f), Color.Transparent),
@@ -795,8 +801,11 @@ private fun BackdropLayer(
                 for (i in 0 until 30) {
                     val s = seeds[i % seeds.size]
                     val r = 8f + s[2] * 26f
-                    val speed = 0.30f + s[3] * 0.70f
-                    val travel = ((slow * speed + s[1]) % 1f) * (h + 2 * r)
+                    // V2.2 需求6 循环跳变根因：旧 speed=0.30..1.00 非整数，slow 0→1 时
+                    // (speed + s[1]) % 1 ≠ s[1]，整屏气泡瞬间重排。改为整数周期 1/2/3 后
+                    // (cycles + s[1]) % 1 == s[1]，且气泡在屏幕外的上/下边缘完成回绕，完全闭合。
+                    val cycles = 1 + (i % 3)
+                    val travel = ((slow * cycles + s[1]) % 1f) * (h + 2 * r)
                     val cy = h + r - travel
                     val wobble = sin(slow * 6.283f * 2f + s[0] * 6.283f) * (10f + s[0] * 22f)
                     val cx = s[0] * w + wobble
@@ -1474,7 +1483,9 @@ private fun FullscreenEffect(
                     val x = cx + cos(angle) * travel * w * FxTuning.PARTICLE_BURST_SPREAD
                     val y = cy + sin(angle) * travel * h * FxTuning.PARTICLE_BURST_SPREAD + 0.16f * h * t * t  // 重力
                     if (x in 0f..w && y in 0f..h) {
-                        val alpha = (1f - t).coerceIn(0f, 1f)
+                        // V2.2 无缝闭环：t=0 与 t=1 两端透明度都归零，
+                        // 避免下一轮爆炸瞬间在圆心突然冒出满亮粒子
+                        val alpha = ((1f - t) * minOf(1f, t * 8f)).coerceIn(0f, 1f)
                         val c = flow[i % flow.size]
                         val radius = (2.2f + (i % 6) * 1.1f) * (1f - t * 0.35f)
                         // 拖尾：沿运动反方向画渐隐短线
@@ -1751,11 +1762,14 @@ private fun Extruded3DText(
         infiniteRepeatable(tween<Float>(2600, easing = EaseInOutSine), RepeatMode.Reverse),
         label = "tilt3dAngle"
     )
-    // 6 层由深到浅（对应最远层 i=6 → 最近层 i=1），每往下一层颜色加深一档
-    val extrudeColors = listOf(
-        Color(0xFF1D3FA0), Color(0xFF294BB0), Color(0xFF3557C0),
-        Color(0xFF4163D0), Color(0xFF4D6FE0), Color(0xFF5A7BF0)
-    )
+    // V2.2 需求6：强化立体感——厚度层数 6→14、每层偏移 1dp→2.2dp，
+    // 色阶从最远层深蓝黑 (#0A1440) 逐级过渡到最近层亮蓝 (#6FA8FF)，
+    // 再叠加一层深色投射阴影，让"厚度"在暗背景上也能一眼看出。
+    val layers = FxTuning.TEXT_3D_LAYERS.coerceAtLeast(2)
+    val extrudeColors = (0 until layers).map { idx ->
+        val t = idx.toFloat() / (layers - 1).toFloat()
+        lerp(Color(0xFF0A1440), Color(0xFF6FA8FF), t)
+    }
     // 阴影层不能用渐变 brush（否则每层都是彩色而非厚度色阶），先去掉 brush 再设纯色。
     // TextStyle.copy 有两个重载（带 color / 带 brush），不能同时传两者，必须分两步。
     val noBrushStyle = mainStyle.copy(brush = null)
@@ -1763,7 +1777,8 @@ private fun Extruded3DText(
         modifier
             .graphicsLayer {
                 cameraDistance = 600f * density.density   // 透视距离 600px
-                rotationX = tilt                          // 悬停倾斜 0→18°
+                rotationX = tilt                          // 悬停倾斜 0→24°
+                rotationZ = -2f                           // 轻微斜置强化透视体积感
             }
             .drawBehind {
                 if (plateColor != null) {
@@ -1772,13 +1787,26 @@ private fun Extruded3DText(
                 }
             }
     ) {
+        // 投射阴影：落在最远厚度层之后，形成"离屏悬浮"的纵深
+        Text(
+            text,
+            style = noBrushStyle.copy(
+                color = Color(0xFF060A20),
+                shadow = Shadow(color = Color(0xCC000000), offset = Offset(8f, 10f), blurRadius = 12f)
+            ),
+            maxLines = 1, softWrap = false, overflow = TextOverflow.Visible,
+            modifier = Modifier.offset(
+                x = (layers * FxTuning.TEXT_3D_STEP_DP + 3f).dp,
+                y = (layers * FxTuning.TEXT_3D_STEP_DP + 3f).dp
+            )
+        )
         // 从最深一层画到最浅一层，每层右下偏移 i×TEXT_3D_STEP_DP，色阶逐级变浅
-        for (i in FxTuning.TEXT_3D_LAYERS downTo 1) {
+        for (i in layers downTo 1) {
             Text(
                 text,
                 style = noBrushStyle.copy(
-                    color = extrudeColors[(FxTuning.TEXT_3D_LAYERS - i) % extrudeColors.size],
-                    shadow = Shadow()
+                    color = extrudeColors[layers - i],
+                    shadow = Shadow(color = Color(0x66000000), offset = Offset(1f, 1f), blurRadius = 1f)
                 ),
                 maxLines = 1, softWrap = false, overflow = TextOverflow.Visible,
                 modifier = Modifier.offset(x = (i * FxTuning.TEXT_3D_STEP_DP).dp, y = (i * FxTuning.TEXT_3D_STEP_DP).dp)

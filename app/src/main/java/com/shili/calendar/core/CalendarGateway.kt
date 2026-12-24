@@ -472,18 +472,48 @@ class CalendarGateway {
         )
     }
 
-    /** 倒计时卡片用的精简信息：周几 · 农历 · 节气 · 星座 */
+    /**
+     * 倒计时卡片用的精简信息：周几 · 农历 · 节气 · 星座。
+     * V2.2 需求1：农历一律用传统中文月日名（如"正月初一"、"闰六月初一"），
+     * 不再用阿拉伯数字拼成"1月1"——tyme4j 实测 getLunarMonth().getName()="正月"、
+     * getName()="初一"，直接拼接即可，且闰月名自带"闰"字。
+     */
     fun briefOf(date: LocalDate): String {
         val sd = SolarDay.fromYmd(date.year, date.monthValue, date.dayOfMonth)
         val ld = sd.getLunarDay()
-        val lunar = if (ld.getMonth() < 0) {
-            "闰${-ld.getMonth()}月${ld.getDay()}"
-        } else {
-            "${ld.getMonth()}月${ld.getDay()}"
-        }
+        val lunar = runCatching {
+            "${ld.getLunarMonth().getName()}${ld.getName()}"
+        }.getOrDefault("${ld.getMonth()}月${ld.getDay()}")
         val constellation = runCatching { sd.getConstellation().getName() }.getOrDefault("")
         return "周${sd.getWeek().getName()} · 农历$lunar · ${sd.getTerm().getName()} · ${constellation}座"
     }
+
+    // ------------------------------------------------------------------
+    // 农历选择控件的数据源（V2.2 需求4：月/日改为下拉选择）
+    // 教学注释：选项全部由 tyme4j 实测生成，不手写"正月~十二月"表，也不硬编码 29/30 天；
+    // 闰月以负数表示（如 -6 = 闰六月），与 lunarToSolar 的口径完全一致。
+    // ------------------------------------------------------------------
+
+    /** 某农历年可选的月份（1..12；若该年有闰月，再追加 -leapMonth） */
+    fun lunarMonthOptions(year: Int): List<Int> = runCatching {
+        val leap = LunarYear.fromYear(year).getLeapMonth()
+        (1..12).let { if (leap in 1..12) it + listOf(-leap) else it.toList() }
+    }.getOrDefault((1..12).toList())
+
+    /** 某农历年某月的中文名（如"正月"/"闰六月"）；非法输入返回"?" */
+    fun lunarMonthName(year: Int, month: Int): String = runCatching {
+        LunarDay.fromYmd(year, month, 1).getLunarMonth().getName()
+    }.getOrDefault(if (month < 0) "闰${-month}月" else "${month}月")
+
+    /** 某农历年某月的实际天数（29 或 30）：由 tyme4j 实测，避免"三十"不存在的日期 */
+    fun lunarDayCount(year: Int, month: Int): Int = runCatching {
+        LunarDay.fromYmd(year, month, 1).getLunarMonth().getDayCount()
+    }.getOrDefault(30)
+
+    /** 某农历日的中文名（如"初一"/"十五"/"三十"） */
+    fun lunarDayName(year: Int, month: Int, day: Int): String = runCatching {
+        LunarDay.fromYmd(year, month, day).getName()
+    }.getOrDefault("${day}日")
 
     /**
      * 日期推算：起始日 + 天数偏移 -> 完整结果。

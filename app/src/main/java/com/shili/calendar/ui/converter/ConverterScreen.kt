@@ -31,6 +31,7 @@ import com.shili.calendar.core.DateDetail
 import com.shili.calendar.core.ZodiacResult
 import com.shili.calendar.ui.common.DateInfoSection
 import com.shili.calendar.util.DatePickerField
+import com.shili.calendar.util.LunarMonthDaySelectors
 import com.shili.calendar.util.rememberCopyText
 import java.time.LocalDate
 
@@ -73,6 +74,8 @@ fun LunarSolarScreen(gateway: CalendarGateway) {
         var leap by remember { mutableStateOf(false) }
         var lunarDetail by remember { mutableStateOf<DateDetail?>(null) }
         var lunarError by remember { mutableStateOf("") }
+        // V2.2 需求4：月/日默认下拉选择，也保留手动输入模式
+        var useLunarPicker by remember { mutableStateOf(true) }
 
         // V1.6 需求1：闰月开关"立即"自动关闭——
         // 关键：开关的显示状态不再是裸 leap，而是 leap && leapAllowed（派生状态）。
@@ -88,36 +91,64 @@ fun LunarSolarScreen(gateway: CalendarGateway) {
         LaunchedEffect(leapAllowed) { if (!leapAllowed) leap = false }
 
         Row(Modifier.padding(top = 8.dp)) {
-            OutlinedTextField(value = ly, onValueChange = { ly = it },
-                label = { Text("农历年") }, modifier = Modifier.weight(1f),
-                supportingText = { Text("$YEAR_FROM-$YEAR_TO") })
-            Spacer(Modifier.width(4.dp))
-            OutlinedTextField(value = lm, onValueChange = { lm = it },
-                label = { Text("农历月") }, modifier = Modifier.weight(1f),
-                supportingText = { Text("1-12") })
-            Spacer(Modifier.width(4.dp))
-            OutlinedTextField(value = ld, onValueChange = { ld = it },
-                label = { Text("农历日") }, modifier = Modifier.weight(1f),
-                supportingText = { Text("1-30") })
+            FilterChip(selected = useLunarPicker, onClick = { useLunarPicker = true }, label = { Text("选择月日") })
+            Spacer(Modifier.width(8.dp))
+            FilterChip(selected = !useLunarPicker, onClick = { useLunarPicker = false }, label = { Text("手动输入") })
         }
-        Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                if (leapAllowed) "闰月（该年该月有闰月，可开启）"
-                else "闰月（该年该月无闰月 · 已自动关闭）",
-                modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium,
-                color = if (leapAllowed) MaterialTheme.colorScheme.onSurface
-                        else MaterialTheme.colorScheme.onSurfaceVariant
+        if (useLunarPicker) {
+            OutlinedTextField(
+                value = ly, onValueChange = { ly = it.filter { c -> c.isDigit() }.take(4) },
+                label = { Text("农历年") }, singleLine = true,
+                supportingText = { Text("$YEAR_FROM-$YEAR_TO") },
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
             )
-            Switch(checked = leapEffective, onCheckedChange = { want ->
-                // 用户试图打开但无闰月：立即回弹关闭并给出原因，绝不让无效开关停留
-                if (want && !leapAllowed) {
-                    leap = false
-                    lunarError = "$lunarYearInt 年${lunarMonthInt ?: "?"}月没有闰月，闰月开关已自动关闭"
-                } else {
-                    leap = want
+            // 月份下拉自带"闰X月"，与手动模式的闰月开关等价，避免非法闰月
+            LunarMonthDaySelectors(
+                gateway = gateway,
+                year = lunarYearInt ?: gateway.today().year,
+                month = if (leapEffective) -(lunarMonthInt ?: 1) else (lunarMonthInt ?: 1),
+                day = ld.toIntOrNull() ?: 1,
+                onMonthChange = { signed ->
+                    leap = signed < 0
+                    lm = kotlin.math.abs(signed).toString()
                     lunarError = ""
-                }
-            }, enabled = true)
+                },
+                onDayChange = { ld = it.toString() },
+                modifier = Modifier.padding(top = 4.dp)
+            )
+        } else {
+            Row(Modifier.padding(top = 8.dp)) {
+                OutlinedTextField(value = ly, onValueChange = { ly = it },
+                    label = { Text("农历年") }, modifier = Modifier.weight(1f),
+                    supportingText = { Text("$YEAR_FROM-$YEAR_TO") })
+                Spacer(Modifier.width(4.dp))
+                OutlinedTextField(value = lm, onValueChange = { lm = it },
+                    label = { Text("农历月") }, modifier = Modifier.weight(1f),
+                    supportingText = { Text("1-12") })
+                Spacer(Modifier.width(4.dp))
+                OutlinedTextField(value = ld, onValueChange = { ld = it },
+                    label = { Text("农历日") }, modifier = Modifier.weight(1f),
+                    supportingText = { Text("1-30") })
+            }
+            Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    if (leapAllowed) "闰月（该年该月有闰月，可开启）"
+                    else "闰月（该年该月无闰月 · 已自动关闭）",
+                    modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium,
+                    color = if (leapAllowed) MaterialTheme.colorScheme.onSurface
+                            else MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Switch(checked = leapEffective, onCheckedChange = { want ->
+                    // 用户试图打开但无闰月：立即回弹关闭并给出原因，绝不让无效开关停留
+                    if (want && !leapAllowed) {
+                        leap = false
+                        lunarError = "$lunarYearInt 年${lunarMonthInt ?: "?"}月没有闰月，闰月开关已自动关闭"
+                    } else {
+                        leap = want
+                        lunarError = ""
+                    }
+                }, enabled = true)
+            }
         }
         Button(onClick = {
             val y = ly.toIntOrNull()
@@ -181,6 +212,7 @@ fun ZodiacAgeScreen(gateway: CalendarGateway) {
         var leap by remember { mutableStateOf(false) }
         var result by remember { mutableStateOf<ZodiacResult?>(null) }
         var error by remember { mutableStateOf("") }
+        var useBirthPicker by remember { mutableStateOf(true) }
 
         // V1.6 需求1（生肖页同样）：派生 leapAllowed，开关显示状态当帧即受约束
         val birthYearInt = ly.toIntOrNull()
@@ -204,32 +236,59 @@ fun ZodiacAgeScreen(gateway: CalendarGateway) {
                 Modifier.fillMaxWidth().padding(top = 8.dp))
         } else {
             Row(Modifier.padding(top = 8.dp)) {
-                OutlinedTextField(value = ly, onValueChange = { ly = it },
-                    label = { Text("农历年") }, modifier = Modifier.weight(1f))
-                Spacer(Modifier.width(4.dp))
-                OutlinedTextField(value = lm, onValueChange = { lm = it },
-                    label = { Text("农历月") }, modifier = Modifier.weight(1f))
-                Spacer(Modifier.width(4.dp))
-                OutlinedTextField(value = ld, onValueChange = { ld = it },
-                    label = { Text("农历日") }, modifier = Modifier.weight(1f))
+                FilterChip(selected = useBirthPicker, onClick = { useBirthPicker = true }, label = { Text("选择月日") })
+                Spacer(Modifier.width(8.dp))
+                FilterChip(selected = !useBirthPicker, onClick = { useBirthPicker = false }, label = { Text("手动输入") })
             }
-            Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    if (leapAllowed) "闰月（该年该月有闰月，可开启）"
-                    else "闰月（该年该月无闰月 · 已自动关闭）",
-                    modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium,
-                    color = if (leapAllowed) MaterialTheme.colorScheme.onSurface
-                            else MaterialTheme.colorScheme.onSurfaceVariant
+            if (useBirthPicker) {
+                OutlinedTextField(
+                    value = ly, onValueChange = { ly = it.filter { c -> c.isDigit() }.take(4) },
+                    label = { Text("农历年") }, singleLine = true,
+                    supportingText = { Text("$YEAR_FROM-$YEAR_TO") },
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
                 )
-                Switch(checked = leapEffective, onCheckedChange = { want ->
-                    if (want && !leapAllowed) {
-                        leap = false
-                        error = "$birthYearInt 年${birthMonthInt ?: "?"}月没有闰月，闰月开关已自动关闭"
-                    } else {
-                        leap = want
+                LunarMonthDaySelectors(
+                    gateway = gateway,
+                    year = birthYearInt ?: gateway.today().year,
+                    month = if (leapEffective) -(birthMonthInt ?: 1) else (birthMonthInt ?: 1),
+                    day = ld.toIntOrNull() ?: 1,
+                    onMonthChange = { signed ->
+                        leap = signed < 0
+                        lm = kotlin.math.abs(signed).toString()
                         error = ""
-                    }
-                })
+                    },
+                    onDayChange = { ld = it.toString() },
+                    modifier = Modifier.padding(top = 4.dp)
+                )
+            } else {
+                Row(Modifier.padding(top = 8.dp)) {
+                    OutlinedTextField(value = ly, onValueChange = { ly = it },
+                        label = { Text("农历年") }, modifier = Modifier.weight(1f))
+                    Spacer(Modifier.width(4.dp))
+                    OutlinedTextField(value = lm, onValueChange = { lm = it },
+                        label = { Text("农历月") }, modifier = Modifier.weight(1f))
+                    Spacer(Modifier.width(4.dp))
+                    OutlinedTextField(value = ld, onValueChange = { ld = it },
+                        label = { Text("农历日") }, modifier = Modifier.weight(1f))
+                }
+                Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        if (leapAllowed) "闰月（该年该月有闰月，可开启）"
+                        else "闰月（该年该月无闰月 · 已自动关闭）",
+                        modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium,
+                        color = if (leapAllowed) MaterialTheme.colorScheme.onSurface
+                                else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Switch(checked = leapEffective, onCheckedChange = { want ->
+                        if (want && !leapAllowed) {
+                            leap = false
+                            error = "$birthYearInt 年${birthMonthInt ?: "?"}月没有闰月，闰月开关已自动关闭"
+                        } else {
+                            leap = want
+                            error = ""
+                        }
+                    })
+                }
             }
         }
 

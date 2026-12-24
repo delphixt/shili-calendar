@@ -10,9 +10,14 @@
  */
 package com.shili.calendar.util
 
+import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
+import com.shili.calendar.core.CalendarGateway
+import com.shili.calendar.ui.theme.ShiLiTheme
 import java.time.LocalDate
 import java.time.LocalTime
 
@@ -96,6 +101,114 @@ fun TimePickerField(
             dismissButton = { TextButton(onClick = { showDialog = false }) { Text("取消") } }
         ) {
             TimePicker(state = state)
+        }
+    }
+}
+
+/**
+ * V2.2 需求4：农历月 / 日下拉选择控件（可选项全部由 tyme4j 实测生成）。
+ *
+ * 教学注释：
+ *   - 闰月用负数表示（如 -6 = 闰六月），因此"月份"下拉里直接出现"闰六月"选项，
+ *     不必再单独配一个闰月开关，彻底杜绝"选了不存在的闰月"这类非法输入。
+ *   - 天数不是固定 1..30：切换月份后按该月真实天数（29 或 30）重建"日"选项，
+ *     并把已选日期夹到合法范围，避免出现"某月三十"不存在的日期。
+ *   - ExposedDropdownMenuBox 是 Material3 的下拉菜单容器：expanded 控制展开，
+ *     menuAnchor 负责把菜单锚定在输入框下方。
+ *
+ * @param year 农历年（决定当年是否有闰月）
+ * @param month 当前选中月份（1..12 或 -闰月）
+ * @param day 当前选中日（1..29/30）
+ * @param onMonthChange 月份变化回调，回传带符号月份
+ * @param onDayChange 日期变化回调
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun LunarMonthDaySelectors(
+    gateway: CalendarGateway,
+    year: Int,
+    month: Int,
+    day: Int,
+    onMonthChange: (Int) -> Unit,
+    onDayChange: (Int) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val monthOptions = remember(year) { gateway.lunarMonthOptions(year) }
+    val effectiveMonth = if (month in monthOptions) month else (monthOptions.firstOrNull() ?: 1)
+    val dayCount = remember(year, effectiveMonth) { gateway.lunarDayCount(year, effectiveMonth) }
+    val effectiveDay = day.coerceIn(1, dayCount)
+    var monthExpanded by remember { mutableStateOf(false) }
+    var dayExpanded by remember { mutableStateOf(false) }
+
+    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        ExposedDropdownMenuBox(
+            expanded = monthExpanded,
+            onExpandedChange = { monthExpanded = it },
+            modifier = Modifier.weight(1f)
+        ) {
+            OutlinedTextField(
+                value = gateway.lunarMonthName(year, effectiveMonth),
+                onValueChange = {},
+                readOnly = true,
+                label = { Text("农历月") },
+                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = monthExpanded) },
+                modifier = Modifier.menuAnchor().fillMaxWidth(),
+                singleLine = true
+            )
+            ExposedDropdownMenu(expanded = monthExpanded, onDismissRequest = { monthExpanded = false }) {
+                monthOptions.forEach { m ->
+                    DropdownMenuItem(
+                        text = { Text(gateway.lunarMonthName(year, m)) },
+                        onClick = {
+                            onMonthChange(m)
+                            onDayChange(effectiveDay.coerceAtMost(gateway.lunarDayCount(year, m)))
+                            monthExpanded = false
+                        }
+                    )
+                }
+            }
+        }
+        ExposedDropdownMenuBox(
+            expanded = dayExpanded,
+            onExpandedChange = { dayExpanded = it },
+            modifier = Modifier.weight(1f)
+        ) {
+            OutlinedTextField(
+                value = gateway.lunarDayName(year, effectiveMonth, effectiveDay),
+                onValueChange = {},
+                readOnly = true,
+                label = { Text("农历日") },
+                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = dayExpanded) },
+                modifier = Modifier.menuAnchor().fillMaxWidth(),
+                singleLine = true
+            )
+            ExposedDropdownMenu(expanded = dayExpanded, onDismissRequest = { dayExpanded = false }) {
+                (1..dayCount).forEach { d ->
+                    DropdownMenuItem(
+                        text = { Text(gateway.lunarDayName(year, effectiveMonth, d)) },
+                        onClick = { onDayChange(d); dayExpanded = false }
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** 设计期预览：农历月日选择控件（2025 年有闰六月，下拉可选"闰六月"且天数自动变为 29）。 */
+@Preview(name = "农历月日选择控件", showBackground = true, widthDp = 360)
+@Composable
+private fun LunarMonthDaySelectorsPreview() {
+    val gateway = CalendarGateway()
+    var month by remember { mutableIntStateOf(-6) }
+    var day by remember { mutableIntStateOf(1) }
+    ShiLiTheme {
+        Column(Modifier.padding(16.dp)) {
+            Text("2025 年（含闰六月）", style = MaterialTheme.typography.titleSmall)
+            Spacer(Modifier.height(8.dp))
+            LunarMonthDaySelectors(
+                gateway = gateway, year = 2025, month = month, day = day,
+                onMonthChange = { month = it }, onDayChange = { day = it }
+            )
         }
     }
 }

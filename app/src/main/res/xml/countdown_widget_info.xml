@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  countdown_widget_info.xml —— 桌面小部件元数据（V2.2 需求5）
+  minWidth/minHeight 180×110dp + targetCell 2×2：保证最小 2×2；
+  glance_default_loading_layout 由 glance-appwidget 库提供，作为加载中的占位布局。
+  注意：updatePeriodMillis 系统最短 30 分钟，真正的分钟级刷新由 WidgetRefreshAlarm 的 AlarmManager 负责。
+-->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:description="@string/widget_description"
+    android:initialLayout="@layout/glance_default_loading_layout"
+    android:minHeight="110dp"
+    android:minWidth="180dp"
+    android:resizeMode="horizontal|vertical"
+    android:targetCellHeight="2"
+    android:targetCellWidth="2"
+    android:updatePeriodMillis="1800000"
+    android:widgetCategory="home_screen" />

@@ -28,6 +28,7 @@ import com.shili.calendar.data.db.CountdownEvent
 import com.shili.calendar.ui.theme.ShiLiTheme
 import com.shili.calendar.util.DatePickerField
 import com.shili.calendar.util.FestivalTemplates
+import com.shili.calendar.util.LunarMonthDaySelectors
 import com.shili.calendar.util.TimePickerField
 import java.time.LocalDate
 import java.time.LocalTime
@@ -53,30 +54,42 @@ fun EventEditorScreen(
             .getOrDefault(LocalTime.MIDNIGHT))
     }
 
+    // V2.2 需求4：农历月/日改为下拉选择，闰月直接作为带"闰"字选项出现在月份下拉里。
+    // 月份以带符号整数保存：1..12 为普通月，-6 表示闰六月（与 CountdownEvent / lunarToSolar 一致）。
     var lunarYear by remember { mutableStateOf((event?.lunarYear ?: gateway.today().year).toString()) }
-    var lunarMonth by remember { mutableStateOf((event?.lunarMonth ?: 1).toString().removePrefix("-")) }
+    var lunarMonth by remember { mutableStateOf((event?.lunarMonth ?: 1).toString()) }
     var lunarDay by remember { mutableStateOf((event?.lunarDay ?: 1).toString()) }
-    var lunarLeap by remember { mutableStateOf((event?.lunarMonth ?: 1) < 0) }
 
     var note by remember { mutableStateOf(event?.note ?: "") }
 
-    // ---- 闰月有效性（需求11）：只提示，不抛异常 ----
+    // ---- V2.2 需求3：错误/不存在的农历日期实时校验，给出明确提示而不是静默兜底 ----
     val lunarYearNum = lunarYear.toIntOrNull() ?: gateway.today().year
-    val lunarMonthNum = abs(lunarMonth.toIntOrNull() ?: 1).coerceIn(1, 12)
-    val invalidLeap = isLunar && lunarLeap && !gateway.hasLeapMonth(lunarYearNum, lunarMonthNum)
+    val signedMonth = lunarMonth.toIntOrNull() ?: 1
+    val lunarMonthNum = abs(signedMonth).coerceIn(1, 12)
+    val lunarLeap = signedMonth < 0
+    val lunarInputError: String = if (!isLunar) "" else {
+        val y = lunarYear.toIntOrNull()
+        val m = lunarMonth.toIntOrNull()
+        val d = lunarDay.toIntOrNull()
+        when {
+            y == null || y !in 1900..2050 -> "请输入 1900-2050 年内的农历年"
+            m == null || abs(m) !in 1..12 -> "请选择有效的农历月"
+            abs(m) !in gateway.lunarMonthOptions(y) -> "$y 年没有${gateway.lunarMonthName(y, m)}，请重新选择"
+            d == null || d < 1 -> "请选择农历日"
+            d > gateway.lunarDayCount(y, m) ->
+                "$y 年${gateway.lunarMonthName(y, m)}只有 ${gateway.lunarDayCount(y, m)} 天，请重新选择"
+            else -> ""
+        }
+    }
+    // 合法时顺带回显对应阳历，方便用户核对
+    val lunarResolvedSolar = if (isLunar && lunarInputError.isEmpty()) {
+        runCatching { gateway.lunarToSolar(lunarYearNum, signedMonth, lunarDay.toIntOrNull() ?: 1) }.getOrNull()
+    } else null
 
     // ---- 名称与日期冲突检测（需求6）----
     val conflict = remember(title, solarDate, isLunar, lunarYear, lunarMonth, lunarDay, lunarLeap) {
         val suggestion = FestivalTemplates.suggest(title, gateway) ?: return@remember null
-        val actual = if (isLunar) {
-            runCatching {
-                gateway.lunarToSolar(
-                    lunarYear.toIntOrNull() ?: gateway.today().year,
-                    if (lunarLeap) -lunarMonthNum else lunarMonthNum,
-                    lunarDay.toIntOrNull() ?: 1
-                )
-            }.getOrNull()
-        } else solarDate
+        val actual = if (isLunar) lunarResolvedSolar else solarDate
         if (actual != null && actual != suggestion.second) suggestion else null
     }
 
@@ -105,25 +118,36 @@ fun EventEditorScreen(
                     TimePickerField("时刻", targetTime, { targetTime = it },
                         modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
                 } else {
-                    Row(Modifier.padding(top = 8.dp)) {
-                        OutlinedTextField(value = lunarYear, onValueChange = { lunarYear = it },
-                            label = { Text("农历年") }, modifier = Modifier.weight(1f))
-                        Spacer(Modifier.width(4.dp))
-                        OutlinedTextField(value = lunarMonth, onValueChange = { lunarMonth = it },
-                            label = { Text("农历月") }, modifier = Modifier.weight(1f))
-                        Spacer(Modifier.width(4.dp))
-                        OutlinedTextField(value = lunarDay, onValueChange = { lunarDay = it },
-                            label = { Text("农历日") }, modifier = Modifier.weight(1f))
-                    }
-                    Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text("闰月", modifier = Modifier.weight(1f))
-                        Switch(checked = lunarLeap, onCheckedChange = { lunarLeap = it })
-                    }
-                    if (invalidLeap) {
+                    // V2.2 需求4：农历年仍可输入，月/日改为下拉选择（含闰月，天数按当月实测）
+                    OutlinedTextField(
+                        value = lunarYear, onValueChange = { lunarYear = it.filter { c -> c.isDigit() }.take(4) },
+                        label = { Text("农历年") }, singleLine = true,
+                        isError = lunarInputError.startsWith("请输入"),
+                        supportingText = { Text("1900-2050") },
+                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
+                    )
+                    LunarMonthDaySelectors(
+                        gateway = gateway,
+                        year = lunarYearNum,
+                        month = signedMonth,
+                        day = lunarDay.toIntOrNull() ?: 1,
+                        onMonthChange = { lunarMonth = it.toString() },
+                        onDayChange = { lunarDay = it.toString() },
+                        modifier = Modifier.padding(top = 4.dp)
+                    )
+                    if (lunarInputError.isNotBlank()) {
                         Text(
-                            "提示：$lunarYearNum 年没有闰$lunarMonthNum 月，将按普通$lunarMonthNum 月保存。",
+                            lunarInputError,
                             color = MaterialTheme.colorScheme.error,
                             style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.padding(top = 4.dp)
+                        )
+                    } else if (lunarResolvedSolar != null) {
+                        Text(
+                            "对应阳历：$lunarResolvedSolar ${targetTime.hour.toString().padStart(2, '0')}:" +
+                                "${targetTime.minute.toString().padStart(2, '0')}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(top = 4.dp)
                         )
                     }
@@ -191,14 +215,14 @@ fun EventEditorScreen(
                                     targetTime = targetTime.toString().take(5) + ":00",
                                     isLunar = isLunar,
                                     lunarYear = lunarYearNum,
-                                    lunarMonth = if (lunarLeap && !invalidLeap) -month else month,
+                                    lunarMonth = if (lunarLeap) -month else month,
                                     lunarDay = lunarDay.toIntOrNull() ?: 1,
                                     colorHex = event?.colorHex ?: "#1565C0",
                                     note = note
                                 )
                             )
                         },
-                        enabled = title.isNotBlank()
+                        enabled = title.isNotBlank() && lunarInputError.isBlank()
                     ) { Text("保存") }
                 }
             }

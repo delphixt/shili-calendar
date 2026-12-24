@@ -17,8 +17,8 @@ android {
         applicationId = "com.shili.calendar"  // 应用唯一 ID（上架标识）
         minSdk = 26                            // 最低 Android 8.0（用 java.time）
         targetSdk = 36
-        versionCode = 12
-        versionName = "2.1.0"
+        versionCode = 13
+        versionName = "2.2.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -72,6 +72,11 @@ dependencies {
 
     // —— DataStore（配置持久化）——
     implementation(libs.androidx.datastore.preferences)
+
+    // —— 桌面小部件（V2.2 需求5：Glance Compose 风格 AppWidget）——
+    implementation(libs.androidx.glance.appwidget)
+    implementation(libs.androidx.glance.material3)
+    debugImplementation(libs.androidx.glance.appwidget.preview)
 
     // —— 历法内核 ——
     implementation(libs.tyme4j)

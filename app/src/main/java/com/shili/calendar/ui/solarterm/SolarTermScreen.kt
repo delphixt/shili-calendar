@@ -79,6 +79,7 @@ fun SolarTermScreen(gateway: CalendarGateway) {
     //   4) 仍保留 Enter/Done 提交、Esc 取消，作为键盘快捷方式。
     var editingYear by remember { mutableStateOf(false) }
     var yearInput by remember { mutableStateOf("") }
+    var yearError by remember { mutableStateOf("") }   // V2.2 需求3：非法年份给出明确提示
     val yearFocus = remember { FocusRequester() }
 
     LaunchedEffect(editingYear) {
@@ -87,7 +88,16 @@ fun SolarTermScreen(gateway: CalendarGateway) {
     fun commitYear(cancel: Boolean = false) {
         if (!cancel) {
             val parsed = yearInput.toIntOrNull()
-            if (parsed != null && parsed in 1..9999) year = parsed
+            if (parsed != null && parsed in 1..9999) {
+                year = parsed
+                yearError = ""
+            } else {
+                // V2.2：不再静默忽略非法输入，提示 1-9999 范围且不退出编辑，便于修正
+                yearError = "请输入 1-9999 之间的有效年份"
+                return
+            }
+        } else {
+            yearError = ""
         }
         editingYear = false   // 无条件退出，幂等
     }
@@ -106,7 +116,7 @@ fun SolarTermScreen(gateway: CalendarGateway) {
                 // 改用 placeholder，并给输入框一个最小宽度 132.dp 兜底。
                 OutlinedTextField(
                     value = yearInput,
-                    onValueChange = { yearInput = it.filter { ch -> ch.isDigit() }.take(4) },
+                    onValueChange = { yearInput = it.filter { ch -> ch.isDigit() }.take(4); yearError = "" },
                     modifier = Modifier
                         .weight(1f)
                         .widthIn(min = 132.dp)
@@ -119,6 +129,8 @@ fun SolarTermScreen(gateway: CalendarGateway) {
                             }
                         },
                     placeholder = { Text("年份") },
+                    isError = yearError.isNotBlank(),
+                    supportingText = if (yearError.isNotBlank()) ({ Text(yearError) }) else null,
                     singleLine = true,
                     textStyle = TextStyle(
                         textAlign = TextAlign.Center,

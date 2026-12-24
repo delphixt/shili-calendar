@@ -1,31 +1,49 @@
 /*
  * MainActivity.kt —— 唯一的 Activity（Compose 单 Activity 架构）
  * 作用：承载所有 Compose 界面；订阅配置流，把主题模式交给 ShiLiTheme（修复需求13）。
- * 教学注释：collectAsState(initial=AppSettings()) 让主题跟随 DataStore 配置流实时重组。
+ * V2.2 需求5：接收桌面小部件点击携带的 EXTRA_EVENT_ID，交给 AppNavHost 打开对应倒计时详情。
+ * 教学注释：collectAsState(initial=AppSettings()) 让主题跟随 DataStore 配置流实时重组；
+ * launchMode=singleTop + onNewIntent 保证 App 已打开时点小部件也能收到新 Intent。
  */
 package com.shili.calendar
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import com.shili.calendar.data.settings.AppSettings
 import com.shili.calendar.ui.navigation.AppNavHost
 import com.shili.calendar.ui.theme.ShiLiTheme
+import com.shili.calendar.widget.EXTRA_EVENT_ID
 
 class MainActivity : ComponentActivity() {
+    /** 小部件点击带来的事件 ID（-1 = 无），用 Compose 状态保存以便重组时读取 */
+    private val deepLinkEventId = mutableLongStateOf(-1L)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        deepLinkEventId.longValue = intent?.getLongExtra(EXTRA_EVENT_ID, -1L) ?: -1L
 
         setContent {
             val app = application as ShiLiApp
             val settings by app.container.settingsDataStore.settings.collectAsState(initial = AppSettings())
             ShiLiTheme(themeMode = settings.themeMode) {
-                AppNavHost(app = app)
+                AppNavHost(
+                    app = app,
+                    deepLinkEventId = deepLinkEventId.longValue,
+                    onDeepLinkConsumed = { deepLinkEventId.longValue = -1L }
+                )
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        deepLinkEventId.longValue = intent.getLongExtra(EXTRA_EVENT_ID, -1L)
     }
 }

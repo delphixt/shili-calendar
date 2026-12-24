@@ -100,7 +100,11 @@ private fun Modifier.cardSwipe(onSwipeLeft: () -> Unit, onSwipeRight: () -> Unit
     }
 
 @Composable
-fun AppNavHost(app: ShiLiApp) {
+fun AppNavHost(
+    app: ShiLiApp,
+    deepLinkEventId: Long = -1L,
+    onDeepLinkConsumed: () -> Unit = {}
+) {
     val navController = rememberNavController()
     val container = app.container
     val currentRoute = navController.currentBackStackEntryAsState().value?.destination?.route
@@ -167,7 +171,9 @@ fun AppNavHost(app: ShiLiApp) {
                     CountdownRoute(
                         gateway = container.calendarGateway,
                         repo = container.eventRepository,
-                        settingsFlow = container.settingsDataStore.settings
+                        settingsFlow = container.settingsDataStore.settings,
+                        openEventId = deepLinkEventId.takeIf { it > 0 },
+                        onDeepLinkHandled = onDeepLinkConsumed
                     )
                 }
                 composable("solarterm") { SolarTermScreen(gateway = container.calendarGateway) }
