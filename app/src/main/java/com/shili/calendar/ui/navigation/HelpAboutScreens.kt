@@ -42,12 +42,13 @@ fun HelpScreen(onBack: () -> Unit) {
             ))
             HelpSection("流光字幕", listOf(
                 "滚动字幕的所有设置都在字幕页右上角齿轮中：速度、字体、字号、文字/背景颜色、特效、真全屏、两遍间隔。",
-                "开启「文字不滚动（显示全部文字）」后，字幕停止横向滚动并自动换行完整显示全部文字（打字机特效本身固定不滚动）。",
+                "开启「文字不滚动（显示全部文字）」后，字幕停止横向滚动并自动换行完整显示全部文字，同时保留黑客帝国扫描线、3D 立体厚度等特效（打字机特效本身固定不滚动）。",
+                "在字幕页上滑可直接打开字幕设置面板，下滑可重新显示顶部按钮；点击字幕区域可隐藏/显示界面。",
                 "预置主题会按当前使用的主题/特效自动定位，无需手动滑动查找。",
                 "真全屏覆盖刘海、状态栏和导航栏；从屏幕边缘滑入可临时显示系统栏。"
             ))
             HelpSection("桌面小部件", listOf(
-                "添加：设置页点「向桌面添加倒计时小部件」，系统弹窗确认后由桌面放置；也可在桌面长按 → 小部件 → 时历。无需任何权限。",
+                "添加：设置页点「向桌面添加倒计时小部件」请求系统确认框（小米/HyperOS 会自动附带官方参数）；若桌面拦截弹窗，会显示长按添加指引。也可直接桌面长按 → 小部件 → 时历。无需任何权限。",
                 "尺寸：支持 2×2、3×2、4×2、2×3、2×4、3×3、4×3、4×4、5×4 等横向/正方形/竖向档位，尺寸越大显示条目越多。",
                 "主题：跟随设置页「主题模式」变化（跟随系统 / 浅色 / 深色）。",
                 "刷新（无需常驻后台）：系统每 30 分钟自动刷新 + 每日零点刷新 + App 内增删改或改主题即时同步；"
@@ -87,7 +88,7 @@ fun AboutScreen(onBack: () -> Unit) {
     }) { pad ->
         Column(Modifier.padding(pad).padding(16.dp).verticalScroll(rememberScrollState())) {
             Text("时历 · ShiLi Calendar", style = MaterialTheme.typography.headlineMedium)
-            Text("版本 2.3.0（小部件多尺寸/主题跟随/手动刷新、字幕静态显示、倒计时按天口径）",
+            Text("版本 2.4.0（小部件真 2×2 多尺寸/主题实时同步/添加兼容、字幕上滑设置与静态特效、倒计时按天口径）",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
             Spacer(Modifier.height(16.dp))

@@ -1,5 +1,5 @@
 /*
- * CountdownGlanceWidget.kt —— 桌面小部件显示倒计时（V2.3：多尺寸 / 主题跟随 / 手动刷新 / 天为单位）
+ * CountdownGlanceWidget.kt —— 桌面小部件显示倒计时（V2.4：被动订阅 / 消除底部空白 / 多尺寸）
  * ============================================================================
  * V2.3 需求落地对照：
  *   1 字号放大：标题 14sp、剩余 13sp、日期 10sp、顶部 13sp（V2.2 为 10/9/8/11sp）。
@@ -11,6 +11,11 @@
  *     避免误触修改；用户点到高亮卡片后再点一次即可编辑（与 App 内交互一致）。
  *   8 右上角 ↻：手动刷新按钮，actionRunCallback<RefreshWidgetActionCallback>。
  *   9 以天为单位：显示「还剩 N 天 / 就是今天 / 已过去 N 天」，无时分秒。
+ *
+ * V2.4 真机修复：
+ *   · 主题/数据不同步：provideContent 内直接 collectAsState 订阅 Room/DataStore，
+ *     并读取 Glance 状态 tick；会话存活期间改主题或点 ↻ 也会立即重组。
+ *   · 底部空白过大：planFor 按实际可用高度精确计算行数，让条目尽量填满高度。
  *
  * 教学注释：
  *   Android 桌面小部件不能直接用 Jetpack Compose 渲染，系统只认 RemoteViews。
@@ -34,6 +39,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -46,6 +54,7 @@ import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
 import androidx.glance.background as glanceBackground
 import androidx.glance.LocalSize
+import androidx.glance.currentState
 import androidx.glance.action.ActionParameters
 import androidx.glance.action.actionParametersOf
 import androidx.glance.appwidget.action.actionRunCallback
@@ -70,6 +79,8 @@ import androidx.glance.text.Text as GlanceText
 import androidx.glance.text.TextStyle as GlanceTextStyle
 import androidx.glance.unit.ColorProvider
 import com.shili.calendar.MainActivity
+import com.shili.calendar.ShiLiApp
+import com.shili.calendar.data.settings.AppSettings
 import java.time.LocalDate
 
 /**
@@ -111,31 +122,41 @@ private data class WidgetLayoutPlan(
     val padding: androidx.compose.ui.unit.Dp
 )
 
-private fun planFor(size: DpSize): WidgetLayoutPlan = when {
-    size.height < 150.dp -> WidgetLayoutPlan(
-        showToday = false, showDate = false, maxRows = 3, padding = 8.dp
-    )
-    size.height < 220.dp -> WidgetLayoutPlan(
-        showToday = size.width >= 220.dp,
-        showDate = size.width >= 220.dp && size.height >= 165.dp,
-        maxRows = if (size.width < 200.dp) 5 else 4,
-        padding = 10.dp
-    )
-    else -> WidgetLayoutPlan(
-        showToday = true,
-        showDate = size.width >= 220.dp,
-        maxRows = if (size.height >= 250.dp) 7 else 6,
-        padding = 12.dp
-    )
+private fun planFor(size: DpSize): WidgetLayoutPlan {
+    val h = size.height
+    val w = size.width
+    val showToday = h >= 165.dp && w >= 220.dp
+    val showDate = h >= 180.dp && w >= 220.dp
+    val padding = if (h < 140.dp) 6.dp else 10.dp
+    // V2.4 需求6：按可用高度反推可容纳行数，消除底部大片空白
+    val headerAndGap = 27.dp + if (showToday) 14.dp else 0.dp
+    val rowHeight = if (showDate) 36.dp else 23.dp
+    val usable = h - padding * 2 - headerAndGap
+    val maxRows = (usable / rowHeight).toInt().coerceIn(3, 8)
+    return WidgetLayoutPlan(showToday, showDate, maxRows, padding)
 }
 
 class CountdownGlanceWidget : GlanceAppWidget() {
     override val sizeMode: SizeMode = SizeMode.Responsive(WIDGET_SIZES)
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val summary = runCatching { loadWidgetSummary(context) }
-            .getOrDefault(WidgetSummary("今天", emptyList(), false, resolveWidgetDarkTheme(context, "SYSTEM")))
+        val app = context.applicationContext as? ShiLiApp
+        if (app == null) {
+            val fallback = runCatching { loadWidgetSummary(context) }
+                .getOrDefault(WidgetSummary("今天", emptyList(), false, resolveWidgetDarkTheme(context, "SYSTEM")))
+            provideContent { CountdownWidgetContent(fallback) }
+            return
+        }
+        val container = app.container
+        // V2.4 需求4：被动订阅 App 的 Room/DataStore，并读取 Glance 刷新 tick。
+        // Glance 会话存活期间主题/数据一变就自动重组，不再依赖 provideGlance 重新执行。
         provideContent {
+            val settings by container.settingsDataStore.settings.collectAsState(initial = AppSettings())
+            val events by container.eventRepository.allEvents().collectAsState(initial = emptyList())
+            val tick = currentState(WIDGET_REFRESH_TICK) ?: 0
+            val summary = remember(settings, events, tick) {
+                buildWidgetSummary(context, container.calendarGateway, events, settings)
+            }
             CountdownWidgetContent(summary)
         }
     }
@@ -231,7 +252,7 @@ private fun WidgetRow(
     GlanceRow(
         modifier = GlanceModifier
             .glanceFillMaxWidth()
-            .glancePadding(vertical = 3.dp)
+            .glancePadding(vertical = 2.dp)
             .clickable(clickAction),
         verticalAlignment = GlanceAlignment.CenterVertically
     ) {
@@ -331,7 +352,7 @@ private fun WidgetPreviewFrame(widthDp: Int, heightDp: Int, darkTheme: Boolean) 
                 .getOrDefault(Color(0xFF4F8BFF))
                 .let { if (row.expired) it.copy(alpha = 0.45f) else it }
             Row(
-                Modifier.fillMaxWidth().padding(vertical = 3.dp),
+                Modifier.fillMaxWidth().padding(vertical = 2.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(

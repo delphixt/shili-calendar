@@ -11,5 +11,6 @@
     <string name="days_left">剩余</string>
     <string name="days_unit">天</string>
     <string name="add_event">添加日期</string>
-    <string name="widget_description">显示即将到来的多条倒计时，点击查看对应详情</string>
+    <string name="widget_description">显示即将到来的多条倒计时，支持 2×2 / 横向 / 正方形 / 竖向多种尺寸</string>
+    <string name="widget_pin_success">已添加到桌面，正在刷新倒计时数据</string>
 </resources>

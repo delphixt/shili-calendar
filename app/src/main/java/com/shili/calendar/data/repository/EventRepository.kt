@@ -9,7 +9,7 @@ import android.content.Context
 import com.shili.calendar.core.CalendarGateway
 import com.shili.calendar.data.db.CountdownEvent
 import com.shili.calendar.data.db.EventDao
-import com.shili.calendar.widget.requestWidgetRefresh
+import com.shili.calendar.widget.forceUpdateAllWidgets
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
@@ -31,17 +31,17 @@ class EventRepository(
 
     suspend fun add(event: CountdownEvent) {
         dao.insert(event)
-        requestWidgetRefresh(context)
+        forceUpdateAllWidgets(context)
     }
 
     suspend fun update(event: CountdownEvent) {
         dao.update(event)
-        requestWidgetRefresh(context)
+        forceUpdateAllWidgets(context)
     }
 
     suspend fun remove(event: CountdownEvent) {
         dao.delete(event)
-        requestWidgetRefresh(context)
+        forceUpdateAllWidgets(context)
     }
 
     /**
@@ -54,6 +54,6 @@ class EventRepository(
         val year = gateway.today().year
         val presets = PresetEvents.generate(year, gateway) + PresetEvents.generate(year + 1, gateway)
         presets.forEach { dao.insert(it) }
-        requestWidgetRefresh(context)
+        forceUpdateAllWidgets(context)
     }
 }

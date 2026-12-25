@@ -34,6 +34,7 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -57,6 +58,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -147,7 +149,7 @@ private val EFFECTS = listOf(
 
 /** 需要全屏特效层的效果（V2.1 追加烟花） */
 private val FULLSCREEN_EFFECTS = setOf(
-    "AURORA", "NEBULA", "OCEAN", "SUNSET", "MATRIX_RAIN", "NEON_GRID", "PARTICLE", "TWEEN", "HUE_CYCLE",
+    "AURORA", "NEBULA", "OCEAN", "SUNSET", "MATRIX", "MATRIX_RAIN", "NEON_GRID", "PARTICLE", "TWEEN", "HUE_CYCLE",
     "MESH_GRADIENT", "AURORA_BG", "BUBBLE_BG", "PARTICLES_BG", "FLOW_BG", "MATRIX_RAIN_BG",
     "TEXT_3D", "TYPEWRITER", "TIME_BG", "TIME_BG_BREATH", "FIREWORK"
 )
@@ -285,6 +287,9 @@ fun MarqueeTickerScreen(
     val settings by settingsFlow.collectAsState(initial = AppSettings())
     var showSettings by remember { mutableStateOf(false) }
     var chromeVisible by remember { mutableStateOf(true) }
+    // V2.4 需求2：字幕页上滑打开字幕设置（下滑呼出顶部按钮），阈值按屏幕密度换算
+    val swipeThresholdPx = 90f * LocalDensity.current.density
+    val swipeAccum = remember { mutableFloatStateOf(0f) }
 
     // 真全屏（刘海/状态栏/导航栏），退出自动恢复
     val view = LocalView.current
@@ -354,9 +359,20 @@ fun MarqueeTickerScreen(
 
     val textColor = parseColor(settings.marqueeColor, Color(0xFF4FC3F7))
     val bgColor = parseColor(settings.marqueeBgColor, Color(0xFF0B1020))
+    // V2.4 需求3：黑客代码雨 / 矩阵雨背景使用宽色域高亮渐变（90~100°），
+    // 并把背景压到很暗，避免文字色相大部分时间与底色相近。
+    val wideMatrixHue = settings.marqueeEffect == EFFECT_MATRIX_RAIN ||
+        settings.marqueeEffect == "MATRIX_RAIN_BG"
     // 文字渐变（用文字色相周期）
     val textBrush = when {
-        dynamicEnabled -> Brush.linearGradient(hueGradient(textHue, 4, 30f, 0.85f, 0.95f))
+        dynamicEnabled -> Brush.linearGradient(
+            hueGradient(
+                textHue, 5,
+                if (wideMatrixHue) 100f else 30f,
+                if (wideMatrixHue) 0.95f else 0.85f,
+                if (wideMatrixHue) 1.0f else 0.95f
+            )
+        )
         parseGradient(settings.marqueeTextGradient).isNotEmpty() ->
             Brush.linearGradient(parseGradient(settings.marqueeTextGradient))
         settings.marqueeColorEnd.isNotBlank() ->
@@ -366,7 +382,14 @@ fun MarqueeTickerScreen(
     // 背景渐变（用背景色相周期）；代码雨强制纯黑，不使用互补浅色
     val bgBrush = when {
         isMatrixRain -> null
-        dynamicEnabled -> Brush.linearGradient(hueGradient(bgHue + 180f, 4, 24f, 0.20f, 0.60f))
+        dynamicEnabled -> Brush.linearGradient(
+            hueGradient(
+                bgHue + 180f, 4,
+                if (wideMatrixHue) 40f else 24f,
+                0.16f,
+                if (wideMatrixHue) 0.30f else 0.60f
+            )
+        )
         parseGradient(settings.marqueeBgGradient).isNotEmpty() ->
             Brush.linearGradient(parseGradient(settings.marqueeBgGradient))
         settings.marqueeBgColorEnd.isNotBlank() ->
@@ -444,6 +467,27 @@ fun MarqueeTickerScreen(
 
     Box(
         Modifier.fillMaxSize()
+            .pointerInput(showSettings, swipeThresholdPx) {
+                if (showSettings) return@pointerInput
+                detectVerticalDragGestures(
+                    onDragStart = { swipeAccum.floatValue = 0f },
+                    onVerticalDrag = { change, dragAmount ->
+                        swipeAccum.floatValue += dragAmount
+                        when {
+                            swipeAccum.floatValue <= -swipeThresholdPx -> {
+                                change.consume()
+                                swipeAccum.floatValue = 0f
+                                showSettings = true
+                            }
+                            swipeAccum.floatValue >= swipeThresholdPx -> {
+                                change.consume()
+                                swipeAccum.floatValue = 0f
+                                chromeVisible = true
+                            }
+                        }
+                    }
+                )
+            }
             .then(if (bgBrush != null) Modifier.background(bgBrush) else Modifier.background(bgColor))
             .clickable { chromeVisible = !chromeVisible }
     ) {
@@ -452,7 +496,7 @@ fun MarqueeTickerScreen(
             effect = settings.marqueeEffect,
             hue = bgHue,
             progress = fx,
-            textColors = hueGradient(textHue, 6, 45f, 0.9f, 0.98f),
+            textColors = hueGradient(textHue, 6, if (wideMatrixHue) 100f else 45f, 0.9f, 0.98f),
             nowText = nowText,
             modifier = Modifier.matchParentSize()
         )
@@ -469,7 +513,7 @@ fun MarqueeTickerScreen(
                 progress = fx,
                 accent = textColor,
                 hue = textHue,
-                textGradient = hueGradient(textHue, 6, 45f, 0.9f, 0.98f),
+                textGradient = hueGradient(textHue, 6, if (wideMatrixHue) 100f else 45f, 0.9f, 0.98f),
                 modifier = Modifier.matchParentSize()
             )
         }
@@ -551,7 +595,7 @@ fun MarqueeTickerScreen(
                     .background(Color.Black.copy(alpha = 0.35f), RoundedCornerShape(50))
             ) { Icon(Icons.Filled.Settings, "字幕设置", tint = Color.White) }
             Text(
-                "点击字幕区域可隐藏界面 · 再点击显示",
+                "点击字幕区域隐藏/显示界面 · 上滑打开字幕设置",
                 color = Color.White.copy(alpha = 0.45f), fontSize = 11.sp,
                 modifier = Modifier.align(Alignment.BottomCenter).padding(8.dp)
             )
@@ -705,8 +749,8 @@ private fun BackdropLayer(
                     )
                 }
             }
-            EFFECT_MATRIX_RAIN -> {
-                // 黑客代码雨：纯黑底 + 极淡绿径向辉光（不是条状传送带）
+            "MATRIX", EFFECT_MATRIX_RAIN -> {
+                // 黑客帝国 / 黑客代码雨：纯黑底 + 极淡绿径向辉光（不是条状传送带）
                 drawRect(Color(0xFF000000), size = size)
                 drawCircle(
                     brush = Brush.radialGradient(
@@ -1444,8 +1488,8 @@ private fun FullscreenEffect(
                     )
                 }
             }
-            EFFECT_MATRIX_RAIN -> {
-                // 纯 ASCII：数字 + 大小写字母 + 代码符号；绝无日文/假名
+            "MATRIX", EFFECT_MATRIX_RAIN -> {
+                // 黑客帝国 / 黑客代码雨：纯 ASCII 字符雨；绝无日文/假名
                 val chars = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz<>{}[]()/\\|=+-*\$%&@!?:;."
                 // V2.0 修正：字号用 sp，列宽/行距由实测字宽推导（不再写死 22/21px），
                 // 高密度屏不再重叠；速度改用 12s 慢相位，一屏约 12s 落完，清晰可辨。
@@ -1676,51 +1720,65 @@ private fun TickerText(
         )
     } else null
 
-    // V2.3 需求7：静态模式统一走可换行 ReadableText，保留渐变/阴影/描边，不做单行裁切
-    if (static) {
-        return ReadableText(text, baseStyle, strokeStyle, plateColor, modifier, static = true)
-    }
-
+    // V2.4 需求3：静态模式不再"一刀切"退化为纯文本——保留各特效专属装饰
+    // （黑客帝国扫描线、3D 立体厚度、代码雨发光、补间动效等），仅把单行改为可换行。
     when (effect) {
         "BLINK" -> {
             val blink = rememberInfiniteTransition(label = "blink")
             val a by blink.animateFloat(0.3f, 1f, infiniteRepeatable(tween<Float>(700), RepeatMode.Reverse), label = "a")
-            ReadableText(text, baseStyle, strokeStyle, plateColor, modifier.alpha(a))
+            ReadableText(text, baseStyle, strokeStyle, plateColor, modifier.alpha(a), static = static)
         }
         "MIRROR" -> Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(text, style = baseStyle, maxLines = 1, softWrap = false, overflow = TextOverflow.Visible)
-            Text(
-                text, style = noBrushBase.copy(color = color.copy(alpha = 0.25f)),
-                maxLines = 1, softWrap = false, overflow = TextOverflow.Visible,
-                modifier = Modifier.scale(1f, -1f)
-            )
+            if (static) {
+                ReadableText(text, baseStyle, strokeStyle, plateColor, Modifier.fillMaxWidth(), static = true)
+                Text(
+                    text, style = noBrushBase.copy(color = color.copy(alpha = 0.25f)),
+                    modifier = Modifier.fillMaxWidth().scale(1f, -1f)
+                )
+            } else {
+                Text(text, style = baseStyle, maxLines = 1, softWrap = false, overflow = TextOverflow.Visible)
+                Text(
+                    text, style = noBrushBase.copy(color = color.copy(alpha = 0.25f)),
+                    maxLines = 1, softWrap = false, overflow = TextOverflow.Visible,
+                    modifier = Modifier.scale(1f, -1f)
+                )
+            }
         }
         "GLITCH" -> Box(modifier) {
+            val glitchMod = if (static) Modifier.fillMaxWidth() else Modifier
             Text(
                 text, style = noBrushBase.copy(color = Color.Red.copy(alpha = 0.7f)),
-                maxLines = 1, softWrap = false, overflow = TextOverflow.Visible,
-                modifier = Modifier.offset(x = (-3).dp, y = 1.dp)
+                maxLines = if (static) Int.MAX_VALUE else 1,
+                softWrap = static, overflow = TextOverflow.Visible,
+                modifier = glitchMod.offset(x = (-3).dp, y = 1.dp)
             )
             Text(
                 text, style = noBrushBase.copy(color = Color.Cyan.copy(alpha = 0.7f)),
-                maxLines = 1, softWrap = false, overflow = TextOverflow.Visible,
-                modifier = Modifier.offset(x = 3.dp, y = (-1).dp)
+                maxLines = if (static) Int.MAX_VALUE else 1,
+                softWrap = static, overflow = TextOverflow.Visible,
+                modifier = glitchMod.offset(x = 3.dp, y = (-1).dp)
             )
-            Text(text, style = baseStyle, maxLines = 1, softWrap = false, overflow = TextOverflow.Visible)
+            Text(
+                text, style = baseStyle,
+                maxLines = if (static) Int.MAX_VALUE else 1,
+                softWrap = static, overflow = TextOverflow.Visible,
+                modifier = glitchMod
+            )
         }
-        EFFECT_MATRIX_RAIN -> ReadableText(text, baseStyle, strokeStyle, plateColor, modifier)
+        EFFECT_MATRIX_RAIN -> ReadableText(text, baseStyle, strokeStyle, plateColor, modifier, static = static)
         "MATRIX" -> ReadableText(
             text, baseStyle, strokeStyle, plateColor,
             modifier.drawWithContent {
                 drawContent()
-                // 原版数字雨的扫描线属于 MATRIX 主题，V1.6 代码雨 MATRIX_RAIN 已彻底去掉
+                // 黑客帝国扫描线：静态与滚动模式都保留，避免"不滚动就没有特效"
                 for (y in 0 until size.height.toInt() step 6) {
                     drawRect(
                         color = Color.Black.copy(alpha = 0.22f),
                         topLeft = Offset(0f, y.toFloat()), size = Size(size.width, 2f)
                     )
                 }
-            }
+            },
+            static = static
         )
         "HOLOGRAM" -> ReadableText(
             text, baseStyle, strokeStyle, plateColor,
@@ -1738,7 +1796,8 @@ private fun TickerText(
                     topLeft = Offset(sweep - size.width * 0.25f, 0f),
                     size = Size(size.width * 0.5f, size.height)
                 )
-            }
+            },
+            static = static
         )
         "LASER" -> ReadableText(
             text, baseStyle, strokeStyle, plateColor,
@@ -1751,14 +1810,15 @@ private fun TickerText(
                     ),
                     topLeft = Offset(x, 0f), size = Size(size.width * 0.16f, size.height)
                 )
-            }
+            },
+            static = static
         )
-        "TWEEN" -> TweenDecoratedText(text, baseStyle, strokeStyle, plateColor, modifier)
-        "TEXT_3D" -> Extruded3DText(text, baseStyle, strokeStyle, plateColor, modifier)
+        "TWEEN" -> TweenDecoratedText(text, baseStyle, strokeStyle, plateColor, modifier, static = static)
+        "TEXT_3D" -> Extruded3DText(text, baseStyle, strokeStyle, plateColor, modifier, static = static)
         // V1.9：打字机已在主函数独立渲染（固定位置/换行/无重影），此处仅作兼容回退
         "TYPEWRITER" -> TypewriterText(text, fontSize, color, fontFamily, modifier)
-        "TIME_BG", "TIME_BG_BREATH" -> TimeText(text, baseStyle, strokeStyle, plateColor, modifier)
-        else -> ReadableText(text, baseStyle, strokeStyle, plateColor, modifier)
+        "TIME_BG", "TIME_BG_BREATH" -> TimeText(text, baseStyle, strokeStyle, plateColor, modifier, static = static)
+        else -> ReadableText(text, baseStyle, strokeStyle, plateColor, modifier, static = static)
     }
 }
 
@@ -1772,7 +1832,10 @@ private fun TickerText(
  */
 @Composable
 private fun Extruded3DText(
-    text: String, mainStyle: TextStyle, strokeStyle: TextStyle?, plateColor: Color?, modifier: Modifier
+    text: String, mainStyle: TextStyle, strokeStyle: TextStyle?, plateColor: Color?,
+    modifier: Modifier,
+    /** V2.4 需求3：静态模式下允许换行，但保留全部 14 层厚度与透视倾斜 */
+    static: Boolean = false
 ) {
     val density = LocalDensity.current
     val tiltTransition = rememberInfiniteTransition(label = "tilt3d")
@@ -1792,6 +1855,16 @@ private fun Extruded3DText(
     // 阴影层不能用渐变 brush（否则每层都是彩色而非厚度色阶），先去掉 brush 再设纯色。
     // TextStyle.copy 有两个重载（带 color / 带 brush），不能同时传两者，必须分两步。
     val noBrushStyle = mainStyle.copy(brush = null)
+    /** 所有厚度层共用同一换行/单行策略，保证静态与滚动的立体感完全一致 */
+    @Composable
+    fun LayerText(style: TextStyle, layerModifier: Modifier = Modifier) {
+        Text(
+            text, style = style,
+            maxLines = if (static) Int.MAX_VALUE else 1,
+            softWrap = static, overflow = TextOverflow.Visible,
+            modifier = if (static) Modifier.fillMaxWidth().then(layerModifier) else layerModifier
+        )
+    }
     Box(
         modifier
             .graphicsLayer {
@@ -1807,43 +1880,38 @@ private fun Extruded3DText(
             }
     ) {
         // 投射阴影：落在最远厚度层之后，形成"离屏悬浮"的纵深
-        Text(
-            text,
+        LayerText(
             style = noBrushStyle.copy(
                 color = Color(0xFF060A20),
                 shadow = Shadow(color = Color(0xCC000000), offset = Offset(8f, 10f), blurRadius = 12f)
             ),
-            maxLines = 1, softWrap = false, overflow = TextOverflow.Visible,
-            modifier = Modifier.offset(
+            layerModifier = Modifier.offset(
                 x = (layers * FxTuning.TEXT_3D_STEP_DP + 3f).dp,
                 y = (layers * FxTuning.TEXT_3D_STEP_DP + 3f).dp
             )
         )
         // 从最深一层画到最浅一层，每层右下偏移 i×TEXT_3D_STEP_DP，色阶逐级变浅
         for (i in layers downTo 1) {
-            Text(
-                text,
+            LayerText(
                 style = noBrushStyle.copy(
                     color = extrudeColors[layers - i],
                     shadow = Shadow(color = Color(0x66000000), offset = Offset(1f, 1f), blurRadius = 1f)
                 ),
-                maxLines = 1, softWrap = false, overflow = TextOverflow.Visible,
-                modifier = Modifier.offset(x = (i * FxTuning.TEXT_3D_STEP_DP).dp, y = (i * FxTuning.TEXT_3D_STEP_DP).dp)
+                layerModifier = Modifier.offset(
+                    x = (i * FxTuning.TEXT_3D_STEP_DP).dp,
+                    y = (i * FxTuning.TEXT_3D_STEP_DP).dp
+                )
             )
         }
         // 凹陷高光：底部 1px 浅色亮边（0 1px 0 #f2f5ff）+ 顶部暗影
-        Text(
-            text,
+        LayerText(
             style = noBrushStyle.copy(
                 color = Color.Transparent,
                 shadow = Shadow(color = Color(0xFFF2F5FF), offset = Offset(0f, 1f), blurRadius = 0f)
-            ),
-            maxLines = 1, softWrap = false, overflow = TextOverflow.Visible
+            )
         )
-        if (strokeStyle != null) {
-            Text(text, style = strokeStyle, maxLines = 1, softWrap = false, overflow = TextOverflow.Visible)
-        }
-        Text(text, style = mainStyle, maxLines = 1, softWrap = false, overflow = TextOverflow.Visible)
+        if (strokeStyle != null) LayerText(style = strokeStyle)
+        LayerText(style = mainStyle)
     }
 }
 
@@ -1907,8 +1975,9 @@ private fun TypewriterText(
 /** V1.8 时间文字：实时日期时间星期，用常规可读渲染（配色由主题 textGradient + 阴影承担） */
 @Composable
 private fun TimeText(
-    text: String, mainStyle: TextStyle, strokeStyle: TextStyle?, plateColor: Color?, modifier: Modifier
-) = ReadableText(text, mainStyle, strokeStyle, plateColor, modifier)
+    text: String, mainStyle: TextStyle, strokeStyle: TextStyle?, plateColor: Color?,
+    modifier: Modifier, static: Boolean = false
+) = ReadableText(text, mainStyle, strokeStyle, plateColor, modifier, static = static)
 
 /**
  * 补间动画文字：alpha / scale / rotate / translate 四类补间，
@@ -1916,7 +1985,8 @@ private fun TimeText(
  */
 @Composable
 private fun TweenDecoratedText(
-    text: String, mainStyle: TextStyle, strokeStyle: TextStyle?, plateColor: Color?, modifier: Modifier
+    text: String, mainStyle: TextStyle, strokeStyle: TextStyle?, plateColor: Color?,
+    modifier: Modifier, static: Boolean = false
 ) {
     val alphaTr = rememberInfiniteTransition(label = "tweenAlpha")
     val a by alphaTr.animateFloat(
@@ -1941,7 +2011,8 @@ private fun TweenDecoratedText(
             scaleX = s; scaleY = s
             rotationZ = r
             translationX = tx
-        }
+        },
+        static = static
     )
 }
 

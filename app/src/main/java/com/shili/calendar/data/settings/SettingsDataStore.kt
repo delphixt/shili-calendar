@@ -18,7 +18,7 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.shili.calendar.util.MarqueeTheme
-import com.shili.calendar.widget.requestWidgetRefresh
+import com.shili.calendar.widget.forceUpdateAllWidgets
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
@@ -132,16 +132,16 @@ class SettingsDataStore(private val context: Context) {
     // 避免国产 ROM 冻结后台闹钟时出现"App 改了、桌面没变"。
     suspend fun setThemeMode(v: String) {
         set(SettingsKeys.THEME_MODE, v)
-        requestWidgetRefresh(context)
+        forceUpdateAllWidgets(context)
     }
     suspend fun setShowLunar(v: Boolean) = set(SettingsKeys.SHOW_LUNAR, v)
     suspend fun setDefaultSort(v: String) {
         set(SettingsKeys.DEFAULT_SORT, v)
-        requestWidgetRefresh(context)
+        forceUpdateAllWidgets(context)
     }
     suspend fun setShowExpired(v: Boolean) {
         set(SettingsKeys.SHOW_EXPIRED, v)
-        requestWidgetRefresh(context)
+        forceUpdateAllWidgets(context)
     }
     suspend fun setMarqueeText(v: String) = set(SettingsKeys.MARQUEE_TEXT, v)
     suspend fun setMarqueeSpeed(v: Int) = set(SettingsKeys.MARQUEE_SPEED, v)

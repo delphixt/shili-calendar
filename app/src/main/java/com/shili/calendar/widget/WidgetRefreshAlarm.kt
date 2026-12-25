@@ -1,25 +1,24 @@
 /*
- * WidgetRefreshAlarm.kt —— 倒计时桌面小部件的刷新调度（V2.3 需求8：自动 + 手动双通道）
+ * WidgetRefreshAlarm.kt —— 倒计时桌面小部件的刷新调度（V2.4：被动 Flow + 状态 tick 双保险）
  * ============================================================================
- * 为什么 V2.2 会出现"小部件数据没有更新"？
- *   1) V2.2 只靠 AlarmManager.setInexactRepeating(ELAPSED_REALTIME, 60s) 且非 WAKEUP；
- *      在 REDMI / HyperOS 等国产 ROM 上，App 进入后台后闹钟会被冻结，息屏期间更不会触发。
- *   2) V2.2 在 App 内增删改倒计时或改主题时，没有主动通知桌面小部件，只能等闹钟。
- *   3) 旧版显示到「时/分」，所以每分钟不刷新一眼就能看出来。
+ * V2.3 真机问题（需求4）：
+ *   改 App 主题后，点小部件 ↻ 没有同步；点小部件进 App 后主题才一致。
+ * 根因：
+ *   Glance 官方文档明确说明：update / updateAll 在 provideGlance 会话仍在运行
+ *   （约 45 秒）时不会重新执行 provideGlance。V2.3 只在 provideGlance 里
+ *   一次性 loadWidgetSummary() 快照，于是主题/数据都卡在旧快照，直到进程重启或会话过期。
  *
- * V2.3 解决方案（无需常驻后台服务、无需前台通知）：
- *   · 自动-系统通道：countdown_widget_info.xml 的 updatePeriodMillis = 1800000（30 分钟），
- *     由系统 AppWidgetManager 定时发标准 APPWIDGET_UPDATE，不受 App 进程是否存活影响。
- *   · 自动-零点通道：AlarmManager 每天 00:00:05 用 RTC_WAKEUP 发一次刷新，保证跨天第一时间更新天数。
- *   · 自动-数据变更通道：EventRepository / SettingsDataStore 写入后立即调 requestWidgetRefresh()，
- *     只要 App 在前台改数据，桌面立刻同步。
- *   · 手动通道：小部件右上角 ↻ 按钮（actionRunCallback<RefreshWidgetActionCallback>），
- *     点一下立即重绘，不受 ROM 后台冻结影响。
+ * V2.4 修复（四通道 + 会话内实时重组）：
+ *   1) 会话内实时：CountdownGlanceWidget.provideContent 直接 collectAsState 订阅
+ *      settingsDataStore.settings 与 eventRepository.allEvents()，主题/数据一变即重组。
+ *   2) 状态 tick：手动 ↻ 与 suspend 通道调用 forceUpdateAllWidgets()，
+ *      给每个小实例的 Glance Preferences 写入 WIDGET_REFRESH_TICK + 1，
+ *      并调用 GlanceAppWidget.update()；即使数据没变也会触发确定性的重绘。
+ *   3) 系统兜底：updatePeriodMillis = 1800000（30 分钟）+ 每日零点 RTC_WAKEUP 闹钟。
+ *   4) 同步广播：requestWidgetRefresh() 发标准 APPWIDGET_UPDATE，供 Activity/开机使用。
  *
- * 教学注释：
- *   Android 系统不允许 App 常驻后台随意刷新桌面；合理做法是「系统定时广播 + 轻量闹钟 +
- *   数据变更即时推送 + 用户手动刷新」组合。广播接收器被拉起后读取 Room 并绘制，
- *   几毫秒即结束，不需要常驻前台服务。
+ * 权限与常驻后台：
+ *   无需常驻前台服务或通知；全部为短时广播/WorkManager 任务。
  * ============================================================================
  */
 package com.shili.calendar.widget
@@ -31,9 +30,12 @@ import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.glance.GlanceId
 import androidx.glance.action.ActionParameters
+import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.glance.appwidget.action.ActionCallback
+import androidx.glance.appwidget.state.updateAppWidgetState
 import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.ZoneId
@@ -41,11 +43,14 @@ import java.time.ZoneId
 /** 点击小部件条目时携带的事件 ID（Long，-1 表示没有指定） */
 const val EXTRA_EVENT_ID = "com.shili.calendar.widget.EXTRA_EVENT_ID"
 
-/** 自定义刷新广播 Action（保留兼容；实际重绘统一走标准 APPWIDGET_UPDATE） */
+/** 自定义刷新广播 Action（零点闹钟使用；实际重绘统一走标准 APPWIDGET_UPDATE） */
 const val ACTION_WIDGET_REFRESH = "com.shili.calendar.widget.REFRESH"
 
 /** 开机广播完成后补注册每日零点刷新 */
 const val ACTION_WIDGET_BOOT = "com.shili.calendar.widget.BOOT"
+
+/** Glance 每实例状态键：手动/数据变更刷新计数，用于强制触发会话内重组 */
+val WIDGET_REFRESH_TICK = intPreferencesKey("widget_refresh_tick")
 
 /** 每日零点后 5 秒刷新，保证跨天时「剩余 N 天」立即减 1 */
 private const val DAILY_DELAY_SECONDS = 5L
@@ -62,10 +67,24 @@ fun requestWidgetRefresh(context: Context) {
 }
 
 /**
- * 注册/覆盖「每日零点」闹钟；重复调用会覆盖同一个 PendingIntent，不会叠加。
- * 选 RTC_WAKEUP 是为了跨天瞬间能唤醒系统补一次刷新；配合系统 30 分钟兜底，
- * 即使国产 ROM 延迟了零点闹钟，最多 30 分钟后也会自动纠正。
+ * 确定性刷新所有小部件实例：递增每实例 Glance 状态 tick + 调用 update()。
+ * 供 suspend 调用方（主题/排序/过期开关、事件增删改）使用；
+ * 会话内因状态变化与 Flow 订阅双重作用，必定立即重组。
  */
+suspend fun forceUpdateAllWidgets(context: Context) {
+    runCatching {
+        val widget = CountdownGlanceWidget()
+        val ids = GlanceAppWidgetManager(context).getGlanceIds(CountdownGlanceWidget::class.java)
+        ids.forEach { id ->
+            updateAppWidgetState(context, id) { prefs ->
+                prefs[WIDGET_REFRESH_TICK] = (prefs[WIDGET_REFRESH_TICK] ?: 0) + 1
+            }
+            widget.update(context, id)
+        }
+    }
+}
+
+/** 注册/覆盖「每日零点」闹钟；重复调用会覆盖同一个 PendingIntent，不会叠加。 */
 fun scheduleWidgetRefresh(context: Context) {
     val alarm = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
     val now = LocalDateTime.now()
@@ -99,9 +118,7 @@ private fun dailyPendingIntent(context: Context): PendingIntent =
 
 /**
  * 小部件右上角 ↻ 手动刷新按钮的回调（Glance ActionCallback）。
- * 点击时系统会把这个回调拉起，我们直接发标准 APPWIDGET_UPDATE 让 Glance 重绘。
- * 教学注释：相比 actionSendBroadcast，ActionCallback 在 Glance 各版本行为更稳定，
- * 且无需在 RemoteViews 里拼装隐式广播。
+ * 直接拿到 glanceId，递增状态 tick 并调用 update()，保证即使无数据变化也立即重绘。
  */
 class RefreshWidgetActionCallback : ActionCallback {
     override suspend fun onAction(
@@ -109,14 +126,18 @@ class RefreshWidgetActionCallback : ActionCallback {
         glanceId: GlanceId,
         parameters: ActionParameters
     ) {
-        requestWidgetRefresh(context)
+        runCatching {
+            updateAppWidgetState(context, glanceId) { prefs ->
+                prefs[WIDGET_REFRESH_TICK] = (prefs[WIDGET_REFRESH_TICK] ?: 0) + 1
+            }
+            CountdownGlanceWidget().update(context, glanceId)
+        }
     }
 }
 
 /**
  * 开机自启恢复：手机重启后 AlarmManager 的闹钟会被清空，
  * 监听 BOOT_COMPLETED 重新注册每日零点刷新并立即刷新一次。
- * 基础功能无需用户手动授权；部分国产 ROM 需允许"自启动"才能开机恢复。
  */
 class WidgetBootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {

@@ -19,6 +19,7 @@ import androidx.compose.ui.graphics.Color
 import com.shili.calendar.ShiLiApp
 import com.shili.calendar.core.CalendarGateway
 import com.shili.calendar.data.db.CountdownEvent
+import com.shili.calendar.data.settings.AppSettings
 import com.shili.calendar.ui.countdown.CountdownSort
 import com.shili.calendar.ui.countdown.EventUiModel
 import com.shili.calendar.ui.countdown.sortEventModels
@@ -112,16 +113,19 @@ internal fun resolveWidgetDarkTheme(context: Context, themeMode: String): Boolea
     }
 }
 
-/** 从 App 的 Room/DataStore 读取并计算小部件快照 */
-internal suspend fun loadWidgetSummary(context: Context): WidgetSummary {
-    val app = context.applicationContext as? ShiLiApp
-        ?: return WidgetSummary("今天", emptyList(), false, resolveWidgetDarkTheme(context, "SYSTEM"))
-    val container = app.container
-    val gateway = container.calendarGateway
-    val events = container.eventRepository.allEvents().first()
-    val settings = container.settingsDataStore.settings.first()
+/**
+ * 纯函数：把已经订阅到的「事件列表 + 配置快照」转换为小部件显示数据。
+ * V2.4 重构：Glance 官方要求 widget 被动化——在 provideContent 内订阅 Flow 并重组，
+ * 否则 Glance 会话存活期间（约 45 秒）不会重新执行 provideGlance，
+ * 就会出现「App 改主题、点刷新都没用，点小部件进 App 后才一致」的假象。
+ */
+internal fun buildWidgetSummary(
+    context: Context,
+    gateway: CalendarGateway,
+    events: List<CountdownEvent>,
+    settings: AppSettings
+): WidgetSummary {
     val today = gateway.today()
-
     val models = events.mapNotNull { event ->
         val date = resolveEventDate(event, gateway) ?: return@mapNotNull null
         EventUiModel(event, gateway.daysUntil(date), date)
@@ -149,5 +153,18 @@ internal suspend fun loadWidgetSummary(context: Context): WidgetSummary {
         rows = rows,
         hiddenExpired = !settings.showExpired,
         darkTheme = resolveWidgetDarkTheme(context, settings.themeMode)
+    )
+}
+
+/** 一次性读取 Room/DataStore 快照（用于进程未运行时的兜底刷新） */
+internal suspend fun loadWidgetSummary(context: Context): WidgetSummary {
+    val app = context.applicationContext as? ShiLiApp
+        ?: return WidgetSummary("今天", emptyList(), false, resolveWidgetDarkTheme(context, "SYSTEM"))
+    val container = app.container
+    return buildWidgetSummary(
+        context,
+        container.calendarGateway,
+        container.eventRepository.allEvents().first(),
+        container.settingsDataStore.settings.first()
     )
 }

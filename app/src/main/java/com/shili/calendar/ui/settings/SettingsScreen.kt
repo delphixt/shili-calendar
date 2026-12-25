@@ -30,6 +30,8 @@ import com.shili.calendar.ui.theme.ShiLiTheme
 import com.shili.calendar.util.SettingsVmFactory
 import com.shili.calendar.widget.WidgetPinHelper
 import com.shili.calendar.widget.requestWidgetRefresh
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
 
 @Composable
 fun SettingsScreen(
@@ -40,6 +42,8 @@ fun SettingsScreen(
     val vm: SettingsViewModel = viewModel(factory = vmFactory())
     val settings by vm.settings.collectAsState()
     val context = LocalContext.current
+    // V2.4：桌面未弹出确认框时给出清晰指引（HyperOS 等 ROM 可能拦截应用内 Pin 请求）
+    var pinFallbackReason by remember { mutableStateOf<String?>(null) }
 
     SettingsBody(
         settings = settings,
@@ -48,21 +52,38 @@ fun SettingsScreen(
         onDefaultSort = { vm.setDefaultSort(it) },
         onShowExpired = { vm.setShowExpired(it) },
         onAddWidget = {
-            val ok = WidgetPinHelper.requestPin(context)
-            if (ok) {
-                Toast.makeText(context, "请在系统弹窗中确认添加", Toast.LENGTH_SHORT).show()
+            val result = WidgetPinHelper.requestPin(context)
+            if (result.accepted) {
+                Toast.makeText(context, result.reason, Toast.LENGTH_SHORT).show()
             } else {
-                Toast.makeText(
-                    context,
-                    "当前桌面不支持一键请求，请在桌面长按 → 小部件 → 时历",
-                    Toast.LENGTH_LONG
-                ).show()
+                pinFallbackReason = result.reason
             }
         },
         onRefreshWidget = { requestWidgetRefresh(context) },
         onHelp = onHelp,
         onAbout = onAbout
     )
+
+    pinFallbackReason?.let { reason ->
+        AlertDialog(
+            onDismissRequest = { pinFallbackReason = null },
+            title = { Text("添加桌面小部件") },
+            text = {
+                Text(
+                    "$reason\n\n" +
+                        "操作步骤：\n" +
+                        "1. 回到桌面，在空白处长按（或双指捏合进入编辑模式）；\n" +
+                        "2. 选择「小部件 / 卡片」→ 找到「时历」；\n" +
+                        "3. 选择 2×2、3×2、3×3、4×3 等任意尺寸添加；\n" +
+                        "4. 添加后长按已放置的小部件，拖动边角可自由拉大/缩小。\n\n" +
+                        "若仍无法添加，可在「手机管家 → 应用管理 → 时历 → 权限」中允许「创建桌面快捷方式」。"
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { pinFallbackReason = null }) { Text("知道了") }
+            }
+        )
+    }
 }
 
 /** 纯 UI 设置页：Preview 与运行时共用，保证设计期所见即运行时所得 */
@@ -134,12 +155,13 @@ private fun SettingsBody(
         Text("桌面小部件", style = MaterialTheme.typography.titleMedium)
         SettingsEntry(
             title = "向桌面添加倒计时小部件",
-            subtitle = "点击后由系统弹出确认框；无需权限，确认后由桌面放置",
+            subtitle = "点击请求系统确认框；若桌面拦截会显示长按添加指引（无需权限）",
             onClick = onAddWidget
         )
         SettingsRowDivider()
         Text(
-            "· 主题跟随上方「主题模式」自动变化（跟随系统 / 浅色 / 深色）。\n" +
+            "· 主题跟随上方「主题模式」实时变化（跟随系统 / 浅色 / 深色）。\n" +
+                "· 支持 2×2 / 3×2 / 4×2 / 2×3 / 3×3 / 4×3 / 4×4 等尺寸，放置后拖边角即可缩放。\n" +
                 "· 自动刷新：系统每 30 分钟 + 每日零点 + App 内改动即时同步，无需常驻后台服务。\n" +
                 "· 手动刷新：点小部件右上角「↻」立即更新（国产 ROM 冻结后台时可用）。\n" +
                 "· 点小部件空白处打开倒计时首页；点某一条会定位并高亮该条目。",

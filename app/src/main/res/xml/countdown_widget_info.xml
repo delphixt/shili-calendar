@@ -1,20 +1,33 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  countdown_widget_info.xml —— 桌面小部件元数据（V2.3 需求2/8）
-  minWidth/minHeight 180×110dp + targetCell 2×2：保证最小 2×2；
-  resizeMode horizontal|vertical：允许桌面拉伸成 3×2 / 4×2 / 2×3 / 3×3 / 4×3 / 4×4 等，
-  具体档位由 CountdownGlanceWidget.WIDGET_SIZES 的 SizeMode.Responsive 决定。
-  updatePeriodMillis = 1800000（30 分钟）：系统级兜底自动刷新，即使 App 进程被杀也有效；
-  跨天零点刷新由 WidgetRefreshAlarm 的 RTC_WAKEUP 负责，App 内改动即时推送，
+  countdown_widget_info.xml —— 桌面小部件元数据（V2.4 修复：只剩 3×2 / 底部空白）
+  V2.3 根因：
+    minWidth=180dp 与 targetCellWidth=2 互相矛盾（REDMI 4 列桌面每格约 80dp，
+    2 格 = 160dp < 180dp），启动器只能把小部件凑成 3×2；
+    同时缺少 minResizeWidth/Height 与 previewLayout，桌面不提供多尺寸缩放入口。
+  V2.4 修复：
+    minWidth/minHeight=110dp、minResize*=110dp 让 2×2 成为真正下限；
+    maxResize*=420/320dp 放开到 5×4；
+    targetCellWidth/Height=2 让初始放置为 2×2，之后可自由拉伸成
+    3×2 / 4×2 / 2×3 / 3×3 / 4×3 / 4×4 等 9 档（由 Glance SizeMode.Responsive 排版）。
+    previewLayout 让 Android 12+ 小部件选择器显示真实预览图。
+  updatePeriodMillis=1800000（30 分钟）：系统级兜底自动刷新；
+  跨天零点刷新由 WidgetRefreshAlarm 的 RTC_WAKEUP 负责，App 内改动即时同步，
   手动刷新由小部件右上角 ↻ 触发。无需常驻后台服务。
 -->
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
     android:description="@string/widget_description"
     android:initialLayout="@layout/glance_default_loading_layout"
     android:minHeight="110dp"
-    android:minWidth="180dp"
+    android:minWidth="110dp"
+    android:minResizeHeight="110dp"
+    android:minResizeWidth="110dp"
+    android:maxResizeHeight="320dp"
+    android:maxResizeWidth="420dp"
+    android:previewLayout="@layout/widget_preview"
     android:resizeMode="horizontal|vertical"
     android:targetCellHeight="2"
     android:targetCellWidth="2"
     android:updatePeriodMillis="1800000"
-    android:widgetCategory="home_screen" />
+    android:widgetCategory="home_screen"
+    android:widgetFeatures="reconfigurable|configuration_optional" />

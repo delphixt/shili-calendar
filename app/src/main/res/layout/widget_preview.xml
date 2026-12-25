@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  widget_preview.xml —— Android 12+ 桌面「添加小部件」选择器里的静态预览（V2.4）
+  教学注释：
+    预览布局只能使用系统标准 View（LinearLayout / TextView 等），
+    因为启动器在预览时不会运行本 App 的 Glance 代码，只 inflate 这个 XML。
+    这里复现小部件的深蓝底、标题栏与三条示例倒计时，让选择器能正确显示尺寸卡片。
+-->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_preview_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:background="#0F162B"
+    android:padding="10dp">
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="时历 · 倒计时"
+        android:textColor="#9EC4FF"
+        android:textSize="14sp"
+        android:textStyle="bold" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="5dp"
+        android:text="春节          还剩 43 天"
+        android:textColor="#F3F7FF"
+        android:textSize="15sp" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="3dp"
+        android:text="高考          还剩 164 天"
+        android:textColor="#F3F7FF"
+        android:textSize="15sp" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="3dp"
+        android:text="生日          还剩 16 天"
+        android:textColor="#F3F7FF"
+        android:textSize="15sp" />
+</LinearLayout>
