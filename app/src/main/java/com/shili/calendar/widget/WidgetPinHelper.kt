@@ -88,9 +88,16 @@ object WidgetPinHelper {
         return runCatching {
             val ops = context.getSystemService(Context.APP_OPS_SERVICE) as? AppOpsManager
                 ?: return true
-            ops.checkOpNoThrow(
-                MIUI_OP_CREATE_SHORTCUT, Process.myUid(), context.packageName
-            ) == AppOpsManager.MODE_ALLOWED
+            // 小米自定义 AppOps 操作码 10017 仅存在于运行时，SDK stub 只暴露 String 重载，
+            // 因此用反射调用 int 重载；反射失败时保守视为已授权，避免误拦截。
+            val method = AppOpsManager::class.java.getMethod(
+                "checkOpNoThrow",
+                Int::class.javaPrimitiveType,
+                Int::class.javaPrimitiveType,
+                String::class.java
+            )
+            val mode = method.invoke(ops, MIUI_OP_CREATE_SHORTCUT, Process.myUid(), context.packageName) as? Int
+            mode == AppOpsManager.MODE_ALLOWED
         }.getOrDefault(true)
     }
 
