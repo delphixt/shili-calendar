@@ -59,14 +59,14 @@
 
 | 想改什么 | 改哪里 |
 |---|---|
-| 位置/初始尺寸（最小 2×2） | `app/src/main/res/xml/countdown_widget_info.xml`：`minWidth=180dp`、`minHeight=110dp`、`targetCellWidth/Height=2` |
-| 各尺寸显示几条 | `widget/CountdownGlanceWidget.kt` `planFor(DpSize)` 与 `WIDGET_SIZES`（9 档，3~7 条）；详见 `docs/25-V2.3小部件刷新与尺寸设计.md` |
+| 位置/初始尺寸（真 2×2 起步） | `app/src/main/res/xml/countdown_widget_info.xml`：`minWidth/minHeight=110dp`、`minResizeWidth/Height=110dp`、`maxResizeWidth/Height=420/320dp`、`targetCellWidth/Height=2`、`previewLayout=@layout/widget_preview`（V2.4 修复只出 3×2） |
+| 各尺寸显示几条 | `widget/CountdownGlanceWidget.kt` `planFor(DpSize)` 按可用高度反推行数（3~8 条，消除底部空白）与 `WIDGET_SIZES`（9 档）；详见 `docs/25` 与 `docs/26` |
 | 字号/颜色/间距 | `CountdownWidgetContent` 与 `WidgetRow` 的 `GlanceTextStyle`、`padding`、`background`；配色在 `WidgetCountdownData.kt` `WidgetPalette.DARK/LIGHT`；同步改 `WidgetPreviewFrame` 让预览一致 |
-| 刷新（自动 + 手动） | `res/xml/countdown_widget_info.xml` `updatePeriodMillis=1800000`；`widget/WidgetRefreshAlarm.kt` `scheduleWidgetRefresh()` / `RefreshWidgetActionCallback`；手动刷新按钮在 `CountdownWidgetContent` 右上角 ↻ |
+| 刷新（自动 + 手动） | `res/xml/countdown_widget_info.xml` `updatePeriodMillis=1800000`；`widget/WidgetRefreshAlarm.kt` `forceUpdateAllWidgets()` / `RefreshWidgetActionCallback` / `WIDGET_REFRESH_TICK`；手动刷新按钮在 `CountdownWidgetContent` 右上角 ↻ |
 | 显示内容（按天） | `widget/WidgetCountdownData.kt` `formatDayRemaining()`（V2.3 去掉时分秒） |
 | 点击跳转目标 | `CountdownGlanceWidget.kt` 根节点 `openCountdown`（点空白直达倒计时首页）与 `WidgetRow.clickAction`（带 `EXTRA_EVENT_ID`）；`CountdownScreen.kt` `CountdownRoute` 滚动并高亮对应条目 |
-| 添加小部件 | `ui/settings/SettingsScreen.kt`「向桌面添加倒计时小部件」→ `widget/WidgetPinHelper.kt` |
-| 数据来源 | `widget/WidgetCountdownData.kt` `loadWidgetSummary()`（与 App 共用 Room/DataStore/日历内核） |
+| 添加小部件 | `ui/settings/SettingsScreen.kt`「向桌面添加倒计时小部件」→ `widget/WidgetPinHelper.kt`（V2.4：小米 extras + 成功回调 + 失败指引弹窗） |
+| 数据来源与主题 | `widget/CountdownGlanceWidget.kt` `provideContent` 内 `collectAsState` 订阅 `settingsDataStore.settings` 与 `eventRepository.allEvents()`，经 `WidgetCountdownData.kt` `buildWidgetSummary()` 派生（V2.4 主题实时同步） |
 
 ### 小部件设计期预览说明
 Android 桌面小部件运行时由系统 `RemoteViews` 渲染，不能直接把 `@Composable` 画到桌面上；
