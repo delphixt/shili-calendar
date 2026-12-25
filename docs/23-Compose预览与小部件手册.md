@@ -15,7 +15,7 @@
 
 ---
 
-## 二、全部 26 个预览清单（作用 / 文件 / 修改入口）
+## 二、全部预览清单（作用 / 文件 / 修改入口；V2.3 共 35 个）
 
 | 预览名称 | 作用 | 所在文件 | 改位置 / 尺寸 / 效果的位置 |
 |---|---|---|---|
@@ -41,7 +41,15 @@
 | V1.9 打字机文字 | 逐字速度、光标宽度/颜色 | 同上 | `TypewriterText` + `FxTuning.TYPEWRITER_*` |
 | V2.1 补间律动背景 | 不规则多边形→规则花环 | 同上 | `FullscreenEffect` `"TWEEN"` + `FxTuning.TWEEN_*` |
 | V2.1 烟花绽放 | 升空弹/爆裂/火花/爆闪 | 同上 | `FireworksEngine` + `FxTuning.FIREWORK_*` |
-| 倒计时桌面小部件 2x2 | 桌面小部件 2×2 视觉 | `widget/CountdownGlanceWidget.kt` | 运行时布局 `CountdownWidgetContent` / `WidgetRow`（字号、padding、条目数）；预览复现 `CountdownWidgetPreview` |
+| 倒计时卡片（小部件跳转高亮） | 高亮描边状态（点小部件条目定位后） | `ui/countdown/CountdownScreen.kt` | `EventCard` 的 `border = BorderStroke(2.dp, baseColor)` 与 `CountdownRoute` 的 `highlightEventId` |
+| 设置页（含桌面小部件入口） | 整页设置与添加/刷新小部件说明 | `ui/settings/SettingsScreen.kt` | 纯 UI 子组件 `SettingsBody`（主题 Chip、添加入口、刷新说明） |
+| 设置条目（含添加小部件） | 列表条目样式 | `ui/settings/SettingsScreen.kt` | `SettingsEntry` 的 padding 与 `SettingsRowDivider` |
+| V2.3 静态不滚动文字 | 字幕静态全显（自动换行） | `ui/marquee/MarqueeTickerScreen.kt` | `TickerText(static = true)` / `ReadableText(static = true)` + `marqueeStatic` 开关 |
+| 小部件 2×2 深色 / 2×2 浅色 | 最小正方形，深浅主题对比 | `widget/CountdownGlanceWidget.kt` | `WidgetPreviewFrame(150, 110, darkTheme)` → `planFor` / `WidgetPalette` |
+| 小部件 3×2 / 4×2 横向 | 横向矮 / 横向宽 | 同上 | `WidgetPreviewFrame(220/320, 110)` |
+| 小部件 2×3 / 2×4 竖向 | 竖向 / 竖向长 | 同上 | `WidgetPreviewFrame(150, 180/260)` |
+| 小部件 3×3 / 4×4 正方形 | 正方形 / 大正方形 | 同上 | `WidgetPreviewFrame(220, 180)` / `(320, 260)` |
+| 小部件 4×3 横向大 | 横向大尺寸 | 同上 | `WidgetPreviewFrame(320, 180)` |
 
 > 全部特效数值集中在 `MarqueeTickerScreen.kt` 的 `private object FxTuning`，逐项参数含义见 `docs/20-V2.1参数修改指南.md`。
 
@@ -52,18 +60,20 @@
 | 想改什么 | 改哪里 |
 |---|---|
 | 位置/初始尺寸（最小 2×2） | `app/src/main/res/xml/countdown_widget_info.xml`：`minWidth=180dp`、`minHeight=110dp`、`targetCellWidth/Height=2` |
-| 各尺寸显示几条 | `widget/CountdownGlanceWidget.kt` `CountdownWidgetContent` 的 `maxRows`（2×2=3、4×2=5、4×4+=7）；`WIDGET_SIZES` 定义响应式尺寸档 |
-| 字号/颜色/间距 | `CountdownWidgetContent` 与 `WidgetRow` 的 `GlanceTextStyle`、`padding`、`background`；同步改 `CountdownWidgetPreview` 让预览保持一致 |
-| 刷新粒度（当前方案 A 60 秒） | `widget/WidgetRefreshAlarm.kt` `WIDGET_REFRESH_INTERVAL_MS` |
-| 显示内容（剩余天时分） | `widget/WidgetCountdownData.kt` `formatMinuteRemaining()` |
-| 点击跳转目标 | `widget/CountdownGlanceWidget.kt` `actionStartActivity(MainActivity::class.java, ...)`；接收与打开详情在 `MainActivity.kt` / `AppNavHost.kt` / `CountdownScreen.kt` `CountdownRoute(openEventId)` |
+| 各尺寸显示几条 | `widget/CountdownGlanceWidget.kt` `planFor(DpSize)` 与 `WIDGET_SIZES`（9 档，3~7 条）；详见 `docs/25-V2.3小部件刷新与尺寸设计.md` |
+| 字号/颜色/间距 | `CountdownWidgetContent` 与 `WidgetRow` 的 `GlanceTextStyle`、`padding`、`background`；配色在 `WidgetCountdownData.kt` `WidgetPalette.DARK/LIGHT`；同步改 `WidgetPreviewFrame` 让预览一致 |
+| 刷新（自动 + 手动） | `res/xml/countdown_widget_info.xml` `updatePeriodMillis=1800000`；`widget/WidgetRefreshAlarm.kt` `scheduleWidgetRefresh()` / `RefreshWidgetActionCallback`；手动刷新按钮在 `CountdownWidgetContent` 右上角 ↻ |
+| 显示内容（按天） | `widget/WidgetCountdownData.kt` `formatDayRemaining()`（V2.3 去掉时分秒） |
+| 点击跳转目标 | `CountdownGlanceWidget.kt` 根节点 `openCountdown`（点空白直达倒计时首页）与 `WidgetRow.clickAction`（带 `EXTRA_EVENT_ID`）；`CountdownScreen.kt` `CountdownRoute` 滚动并高亮对应条目 |
+| 添加小部件 | `ui/settings/SettingsScreen.kt`「向桌面添加倒计时小部件」→ `widget/WidgetPinHelper.kt` |
 | 数据来源 | `widget/WidgetCountdownData.kt` `loadWidgetSummary()`（与 App 共用 Room/DataStore/日历内核） |
 
 ### 小部件设计期预览说明
 Android 桌面小部件运行时由系统 `RemoteViews` 渲染，不能直接把 `@Composable` 画到桌面上；
-因此 `widget/CountdownGlanceWidget.kt` 内提供了**标准 Compose `@Preview`**（`CountdownWidgetPreview`），
-按相同配色/字号/间距复现 2×2 视觉效果，在 Android Studio 的 Design/Split 视图中直接可见。
-如需在真实桌面验证，运行 App 后长按桌面空白处 → 小部件 → 时历 → 拖到桌面；数据会在 60 秒内自动刷新。
+因此 `widget/CountdownGlanceWidget.kt` 内提供了 **8 个标准 Compose `@Preview`**（`WidgetPreviewFrame`），
+按相同配色/字号/间距复现 2×2、3×2、4×2、2×3、2×4、3×3、4×3、4×4 与深浅主题，在 Android Studio 的 Design/Split 视图中直接可见。
+如需在真实桌面验证，可在设置页点「向桌面添加倒计时小部件」由系统弹窗确认，或长按桌面空白处 → 小部件 → 时历 → 拖到桌面；
+右上角 ↻ 可随时手动刷新，自动刷新机制见 `docs/25`。
 
 ---
 

@@ -1,10 +1,12 @@
 /*
  * EventEditorScreen.kt —— 添加/编辑倒计时事件（Dialog 弹窗）V1.2
- * 作用：输入标题、用日期/时间控件选择阳历日期与时刻，或输入农历日期；
+ * 作用：输入标题、用日期控件选择阳历日期，或选择农历年/月/日；
  *       提供固定节日/节气模板，检测"名称与日期冲突"，并给出闰月友好提示。
+ * V2.3 需求9：倒计时统一以「天」为单位，移除时刻选择器，保存时固定 00:00:00
+ * （数据库字段 targetTime 保留以兼容旧数据，但不再参与计算与显示）。
  *
  * 教学注释：
- *   - 日期/时间仍用 DatePickerField / TimePickerField；数字仍直接输入。
+ *   - 日期用 DatePickerField；农历年直接输入，月/日用下拉选择。
  *   - 需求6：模板由 FestivalTemplates 动态推算"下一次"日期，农历/节气不硬编码。
  *   - 需求6：若名称含"劳动节"但选了 3 月 3 日，显示冲突提示 + "使用标准日期"按钮。
  *   - 需求11：选了闰月但该农历年没有此闰月时，仅提示并自动按普通月保存，不抛异常。
@@ -29,9 +31,7 @@ import com.shili.calendar.ui.theme.ShiLiTheme
 import com.shili.calendar.util.DatePickerField
 import com.shili.calendar.util.FestivalTemplates
 import com.shili.calendar.util.LunarMonthDaySelectors
-import com.shili.calendar.util.TimePickerField
 import java.time.LocalDate
-import java.time.LocalTime
 import kotlin.math.abs
 
 @Composable
@@ -49,10 +49,7 @@ fun EventEditorScreen(
         mutableStateOf(runCatching { LocalDate.parse(event?.targetDate) }
             .getOrDefault(gateway.today().plusDays(1)))
     }
-    var targetTime by remember {
-        mutableStateOf(runCatching { LocalTime.parse(event?.targetTime) }
-            .getOrDefault(LocalTime.MIDNIGHT))
-    }
+    // V2.3 需求9：不再提供时刻输入，保存时统一写 00:00:00（兼容旧数据库字段）
 
     // V2.2 需求4：农历月/日改为下拉选择，闰月直接作为带"闰"字选项出现在月份下拉里。
     // 月份以带符号整数保存：1..12 为普通月，-6 表示闰六月（与 CountdownEvent / lunarToSolar 一致）。
@@ -115,8 +112,6 @@ fun EventEditorScreen(
                 if (!isLunar) {
                     DatePickerField("阳历日期", solarDate, { solarDate = it },
                         modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
-                    TimePickerField("时刻", targetTime, { targetTime = it },
-                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
                 } else {
                     // V2.2 需求4：农历年仍可输入，月/日改为下拉选择（含闰月，天数按当月实测）
                     OutlinedTextField(
@@ -144,8 +139,7 @@ fun EventEditorScreen(
                         )
                     } else if (lunarResolvedSolar != null) {
                         Text(
-                            "对应阳历：$lunarResolvedSolar ${targetTime.hour.toString().padStart(2, '0')}:" +
-                                "${targetTime.minute.toString().padStart(2, '0')}",
+                            "对应阳历：$lunarResolvedSolar",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(top = 4.dp)
@@ -168,7 +162,7 @@ fun EventEditorScreen(
                                 title = template.name
                                 solarDate = standardDate
                                 isLunar = false
-                                targetTime = LocalTime.MIDNIGHT
+                                targetTime = "00:00:00"
                             }) { Text("使用标准日期") }
                         }
                     }
@@ -189,7 +183,7 @@ fun EventEditorScreen(
                                 title = template.name
                                 date?.let { solarDate = it }
                                 isLunar = false
-                                targetTime = LocalTime.MIDNIGHT
+                                targetTime = "00:00:00"
                             },
                             label = { Text(template.name) },
                             modifier = Modifier.padding(end = 8.dp)
@@ -212,7 +206,7 @@ fun EventEditorScreen(
                                     id = event?.id ?: 0,
                                     title = title.ifBlank { "未命名" },
                                     targetDate = solarDate.toString(),
-                                    targetTime = targetTime.toString().take(5) + ":00",
+                                    targetTime = "00:00:00",
                                     isLunar = isLunar,
                                     lunarYear = lunarYearNum,
                                     lunarMonth = if (lunarLeap) -month else month,

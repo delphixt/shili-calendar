@@ -1,9 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  countdown_widget_info.xml —— 桌面小部件元数据（V2.2 需求5）
+  countdown_widget_info.xml —— 桌面小部件元数据（V2.3 需求2/8）
   minWidth/minHeight 180×110dp + targetCell 2×2：保证最小 2×2；
-  glance_default_loading_layout 由 glance-appwidget 库提供，作为加载中的占位布局。
-  注意：updatePeriodMillis 系统最短 30 分钟，真正的分钟级刷新由 WidgetRefreshAlarm 的 AlarmManager 负责。
+  resizeMode horizontal|vertical：允许桌面拉伸成 3×2 / 4×2 / 2×3 / 3×3 / 4×3 / 4×4 等，
+  具体档位由 CountdownGlanceWidget.WIDGET_SIZES 的 SizeMode.Responsive 决定。
+  updatePeriodMillis = 1800000（30 分钟）：系统级兜底自动刷新，即使 App 进程被杀也有效；
+  跨天零点刷新由 WidgetRefreshAlarm 的 RTC_WAKEUP 负责，App 内改动即时推送，
+  手动刷新由小部件右上角 ↻ 触发。无需常驻后台服务。
 -->
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
     android:description="@string/widget_description"

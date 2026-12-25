@@ -18,6 +18,7 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.shili.calendar.util.MarqueeTheme
+import com.shili.calendar.widget.requestWidgetRefresh
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
@@ -49,6 +50,8 @@ object SettingsKeys {
     // V1.6 新增：文字色相周期 与 背景色相周期彻底分离（默认不同值，避免同文字颜色变化过小）
     val MARQUEE_TEXT_HUE_PERIOD = intPreferencesKey("marquee_text_hue_period")
     val MARQUEE_BG_HUE_PERIOD = intPreferencesKey("marquee_bg_hue_period")
+    // V2.3 需求7：字幕文字不滚动、一次性显示全部文字
+    val MARQUEE_STATIC = booleanPreferencesKey("marquee_static")
 
     // 旧版快捷键键：保留以兼容历史配置，UI 已移除
     val SHORTCUT_DOUBLE_TAP = stringPreferencesKey("shortcut_double_tap")
@@ -80,6 +83,7 @@ data class AppSettings(
     val marqueeContrastOutline: Boolean = false,  // V1.4：自适应描边（保证任意底色下文字可读）
     val marqueeTextHuePeriod: Int = 5200,          // V1.6：文字色相渐变周期 ms（与背景不同）
     val marqueeBgHuePeriod: Int = 11300,           // V1.6：背景色相渐变周期 ms
+    val marqueeStatic: Boolean = false,            // V2.3：不滚动，完整显示全部文字
     // 兼容旧配置的保留字段（不参与 UI）
     val shortcutDoubleTap: String = "ADD_EVENT",
     val shortcutLongPress: String = "OPEN_MARQUEE",
@@ -113,6 +117,7 @@ class SettingsDataStore(private val context: Context) {
             marqueeContrastOutline = prefs[SettingsKeys.MARQUEE_CONTRAST_OUTLINE] ?: false,
             marqueeTextHuePeriod = prefs[SettingsKeys.MARQUEE_TEXT_HUE_PERIOD] ?: 5200,
             marqueeBgHuePeriod = prefs[SettingsKeys.MARQUEE_BG_HUE_PERIOD] ?: 11300,
+            marqueeStatic = prefs[SettingsKeys.MARQUEE_STATIC] ?: false,
             shortcutDoubleTap = prefs[SettingsKeys.SHORTCUT_DOUBLE_TAP] ?: "ADD_EVENT",
             shortcutLongPress = prefs[SettingsKeys.SHORTCUT_LONG_PRESS] ?: "OPEN_MARQUEE",
             shortcutSwipeDown = prefs[SettingsKeys.SHORTCUT_SWIPE_DOWN] ?: "REFRESH"
@@ -123,10 +128,21 @@ class SettingsDataStore(private val context: Context) {
         context.appDataStore.edit { it[key] = value }
     }
 
-    suspend fun setThemeMode(v: String) = set(SettingsKeys.THEME_MODE, v)
+    // V2.3 需求3/8：主题、排序、过期开关写入后立即通知桌面小部件重绘，
+    // 避免国产 ROM 冻结后台闹钟时出现"App 改了、桌面没变"。
+    suspend fun setThemeMode(v: String) {
+        set(SettingsKeys.THEME_MODE, v)
+        requestWidgetRefresh(context)
+    }
     suspend fun setShowLunar(v: Boolean) = set(SettingsKeys.SHOW_LUNAR, v)
-    suspend fun setDefaultSort(v: String) = set(SettingsKeys.DEFAULT_SORT, v)
-    suspend fun setShowExpired(v: Boolean) = set(SettingsKeys.SHOW_EXPIRED, v)
+    suspend fun setDefaultSort(v: String) {
+        set(SettingsKeys.DEFAULT_SORT, v)
+        requestWidgetRefresh(context)
+    }
+    suspend fun setShowExpired(v: Boolean) {
+        set(SettingsKeys.SHOW_EXPIRED, v)
+        requestWidgetRefresh(context)
+    }
     suspend fun setMarqueeText(v: String) = set(SettingsKeys.MARQUEE_TEXT, v)
     suspend fun setMarqueeSpeed(v: Int) = set(SettingsKeys.MARQUEE_SPEED, v)
     suspend fun setMarqueeColor(v: String) = set(SettingsKeys.MARQUEE_COLOR, v)
@@ -145,6 +161,7 @@ class SettingsDataStore(private val context: Context) {
     suspend fun setMarqueeContrastOutline(v: Boolean) = set(SettingsKeys.MARQUEE_CONTRAST_OUTLINE, v)
     suspend fun setMarqueeTextHuePeriod(v: Int) = set(SettingsKeys.MARQUEE_TEXT_HUE_PERIOD, v)
     suspend fun setMarqueeBgHuePeriod(v: Int) = set(SettingsKeys.MARQUEE_BG_HUE_PERIOD, v)
+    suspend fun setMarqueeStatic(v: Boolean) = set(SettingsKeys.MARQUEE_STATIC, v)
 
     /**
      * 一次事务写入整套主题，避免多次 edit 造成中间态闪烁。

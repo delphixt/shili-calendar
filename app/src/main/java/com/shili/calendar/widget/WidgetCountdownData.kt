@@ -1,16 +1,21 @@
 /*
- * WidgetCountdownData.kt —— 小部件与 App 共用的倒计时数据模型与读取器（V2.2 需求5）
+ * WidgetCountdownData.kt —— 小部件与 App 共用的倒计时数据模型与读取器（V2.3）
  * ============================================================================
  * 教学注释：
  *   "与 APP 内的数据一致"的关键是：小部件不另建数据源，而是直接读取同一个
  *   AppContainer.eventRepository（Room）+ settingsDataStore（DataStore）+ CalendarGateway，
  *   并复用倒计时页的 sortEventModels / 农历换算口径。
- *   这样 App 里新增/修改/删除倒计时后，小部件下一次刷新立即同步，无需任何手动同步逻辑。
+ *   App 内增删改后，EventRepository 会立即调用 requestWidgetRefresh() 触发重绘。
+ *
+ * V2.3 需求9：倒计时统一以「天」为单位，去掉时分秒；小部件同步改为「还剩 N 天」。
+ * V2.3 需求3：小部件主题跟随 App 的 themeMode（SYSTEM / LIGHT / DARK）。
  * ============================================================================
  */
 package com.shili.calendar.widget
 
 import android.content.Context
+import android.content.res.Configuration
+import androidx.compose.ui.graphics.Color
 import com.shili.calendar.ShiLiApp
 import com.shili.calendar.core.CalendarGateway
 import com.shili.calendar.data.db.CountdownEvent
@@ -19,8 +24,6 @@ import com.shili.calendar.ui.countdown.EventUiModel
 import com.shili.calendar.ui.countdown.sortEventModels
 import kotlinx.coroutines.flow.first
 import java.time.LocalDate
-import java.time.LocalDateTime
-import java.time.LocalTime
 
 /** 小部件一行要显示的倒计时数据（纯值对象，便于预览与测试） */
 data class WidgetCountdownRow(
@@ -28,17 +31,58 @@ data class WidgetCountdownRow(
     val title: String,
     val resolvedDate: LocalDate,
     val daysLeft: Long,
-    /** 方案 A（分钟级）：如"还剩 3天 05时 20分" / "就是今天" / "已过去 2 天" */
+    /** 以天为单位：如"还剩 44 天" / "就是今天" / "已过去 2 天" */
     val remainingText: String,
     val colorHex: String,
     val expired: Boolean
 )
 
-/** 小部件顶部摘要（与 App 一致：今天 + 农历中文月日） */
+/** 小部件主题配色（V2.3 需求3：跟随 App 主题模式） */
+data class WidgetPalette(
+    val bg: Color,
+    val header: Color,
+    val today: Color,
+    val title: Color,
+    val secondary: Color,
+    val refreshBg: Color,
+    val refreshIcon: Color,
+    val divider: Color
+) {
+    companion object {
+        /** 深色：与 V2.2 一致的深蓝夜色 */
+        val DARK = WidgetPalette(
+            bg = Color(0xFF0F162B),
+            header = Color(0xFF9EC4FF),
+            today = Color(0xFFB8C9E8),
+            title = Color(0xFFF3F7FF),
+            secondary = Color(0xFF8FA3C8),
+            refreshBg = Color(0xFF1E2C50),
+            refreshIcon = Color(0xFFBFD6FF),
+            divider = Color(0xFF2A3A60)
+        )
+
+        /** 浅色：与 Material3 浅色主题协调的纸白蓝灰 */
+        val LIGHT = WidgetPalette(
+            bg = Color(0xFFF7F9FF),
+            header = Color(0xFF2455B8),
+            today = Color(0xFF53668A),
+            title = Color(0xFF141C2E),
+            secondary = Color(0xFF6A7C9E),
+            refreshBg = Color(0xFFE3EBFF),
+            refreshIcon = Color(0xFF2455B8),
+            divider = Color(0xFFD8E2F8)
+        )
+
+        fun of(darkTheme: Boolean): WidgetPalette = if (darkTheme) DARK else LIGHT
+    }
+}
+
+/** 小部件顶部摘要（与 App 一致：今天 + 农历中文月日；darkTheme 决定配色） */
 data class WidgetSummary(
     val todayText: String,
     val rows: List<WidgetCountdownRow>,
-    val hiddenExpired: Boolean
+    val hiddenExpired: Boolean,
+    val darkTheme: Boolean = true
 )
 
 /** 把一条数据库事件解析为公历日期（与 CountdownViewModel.recompute 口径完全一致） */
@@ -51,35 +95,31 @@ internal fun resolveEventDate(event: CountdownEvent, gateway: CalendarGateway): 
         }
     }.getOrNull()
 
-/** 方案 A：按天+时+分格式化剩余时间，刷新粒度 1 分钟 */
-internal fun formatMinuteRemaining(targetDate: LocalDate, targetTime: LocalTime, now: LocalDateTime): String {
-    val target = runCatching { LocalDateTime.of(targetDate, targetTime) }
-        .getOrDefault(targetDate.atStartOfDay())
-    val diffSec = java.time.Duration.between(now, target).toSeconds()
-    if (diffSec >= 0) {
-        val days = diffSec / 86400
-        val hours = (diffSec % 86400) / 3600
-        val minutes = (diffSec % 3600) / 60
-        return when {
-            days > 0 -> "还剩 ${days}天 ${hours.toString().padStart(2, '0')}时 ${minutes.toString().padStart(2, '0')}分"
-            hours > 0 -> "还剩 ${hours}时 ${minutes.toString().padStart(2, '0')}分"
-            minutes > 0 -> "还剩 ${minutes}分"
-            else -> "即将到来"
-        }
+/** V2.3 需求9：纯按「天」计算，不再显示时分秒；与 App 卡片 formatDays 口径一致 */
+internal fun formatDayRemaining(daysLeft: Long): String = when {
+    daysLeft > 0 -> "还剩 $daysLeft 天"
+    daysLeft == 0L -> "就是今天"
+    else -> "已过去 ${-daysLeft} 天"
+}
+
+/** 根据 App 配置 + 系统深色模式解析小部件是否用深色配色（V2.3 需求3） */
+internal fun resolveWidgetDarkTheme(context: Context, themeMode: String): Boolean = when (themeMode) {
+    "DARK" -> true
+    "LIGHT" -> false
+    else -> {
+        val uiMode = context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
+        uiMode == Configuration.UI_MODE_NIGHT_YES
     }
-    val pastDays = java.time.Duration.between(target.toLocalDate().atStartOfDay(), now.toLocalDate().atStartOfDay()).toDays()
-    return "已过去 $pastDays 天"
 }
 
 /** 从 App 的 Room/DataStore 读取并计算小部件快照 */
 internal suspend fun loadWidgetSummary(context: Context): WidgetSummary {
     val app = context.applicationContext as? ShiLiApp
-        ?: return WidgetSummary("今天", emptyList(), false)
+        ?: return WidgetSummary("今天", emptyList(), false, resolveWidgetDarkTheme(context, "SYSTEM"))
     val container = app.container
     val gateway = container.calendarGateway
     val events = container.eventRepository.allEvents().first()
     val settings = container.settingsDataStore.settings.first()
-    val now = LocalDateTime.now()
     val today = gateway.today()
 
     val models = events.mapNotNull { event ->
@@ -94,13 +134,12 @@ internal suspend fun loadWidgetSummary(context: Context): WidgetSummary {
     }
     val sorted = sortEventModels(models, sort, today, settings.showExpired)
     val rows = sorted.map { m ->
-        val eventTime = runCatching { LocalTime.parse(m.event.targetTime) }.getOrDefault(LocalTime.MIDNIGHT)
         WidgetCountdownRow(
             id = m.event.id,
             title = m.event.title,
             resolvedDate = m.resolvedDate,
             daysLeft = m.daysLeft,
-            remainingText = formatMinuteRemaining(m.resolvedDate, eventTime, now),
+            remainingText = formatDayRemaining(m.daysLeft),
             colorHex = m.event.colorHex.ifBlank { "#1565C0" },
             expired = m.daysLeft < 0
         )
@@ -108,6 +147,7 @@ internal suspend fun loadWidgetSummary(context: Context): WidgetSummary {
     return WidgetSummary(
         todayText = "今天 $today 周${gateway.weekOf(today)} · ${gateway.solarToLunar(today)}",
         rows = rows,
-        hiddenExpired = !settings.showExpired
+        hiddenExpired = !settings.showExpired,
+        darkTheme = resolveWidgetDarkTheme(context, settings.themeMode)
     )
 }

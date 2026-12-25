@@ -424,7 +424,9 @@ fun MarqueeTickerScreen(
         .toInt().coerceAtLeast(200)
 
     val progress = remember { Animatable(0f) }
-    LaunchedEffect(duration) {
+    // V2.3 需求7：静态显示全部文字时停止滚动动画，省电且避免文字被裁切
+    LaunchedEffect(duration, settings.marqueeStatic) {
+        if (settings.marqueeStatic) return@LaunchedEffect
         progress.snapTo(0f)
         while (isActive) {
             progress.animateTo(1f, animationSpec = tween(durationMillis = duration, easing = LinearEasing))
@@ -483,6 +485,16 @@ fun MarqueeTickerScreen(
                     color = textColor,
                     fontFamily = fontFamily,
                     modifier = Modifier.padding(horizontal = 24.dp)
+                )
+            } else if (settings.marqueeStatic) {
+                // V2.3 需求7：不滚动，完整显示全部文字（支持自动换行，保留当前特效的配色/渐变/描边）
+                TickerText(
+                    displayText, settings.marqueeFontSize, textColor, textBrush, fontFamily,
+                    settings.marqueeEffect, p,
+                    Modifier.fillMaxWidth().padding(horizontal = 24.dp),
+                    if (useContrastFinal) outlineColor else null,
+                    if (useContrastFinal) plateColor else null,
+                    static = true
                 )
             } else {
                 Row(
@@ -1622,7 +1634,9 @@ private fun TickerText(
     progress: Float,
     modifier: Modifier = Modifier,
     contrastColor: Color? = null,
-    plateColor: Color? = null
+    plateColor: Color? = null,
+    /** V2.3 需求7：true=静态显示全部文字（自动换行），false=滚动单行 */
+    static: Boolean = false
 ) {
     val glow = when (effect) {
         "NEON", "MATRIX" -> color.copy(alpha = 0.9f)
@@ -1661,6 +1675,11 @@ private fun TickerText(
             shadow = Shadow(color = contrastColor, offset = Offset.Zero, blurRadius = 9f)
         )
     } else null
+
+    // V2.3 需求7：静态模式统一走可换行 ReadableText，保留渐变/阴影/描边，不做单行裁切
+    if (static) {
+        return ReadableText(text, baseStyle, strokeStyle, plateColor, modifier, static = true)
+    }
 
     when (effect) {
         "BLINK" -> {
@@ -1933,7 +1952,9 @@ private fun ReadableText(
     mainStyle: TextStyle,
     strokeStyle: TextStyle?,
     plateColor: Color?,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    /** V2.3 需求7：静态模式允许换行并显示全部文字 */
+    static: Boolean = false
 ) {
     Box(modifier.drawBehind {
         if (plateColor != null) {
@@ -1944,9 +1965,17 @@ private fun ReadableText(
         }
     }) {
         if (strokeStyle != null) {
-            Text(text, style = strokeStyle, maxLines = 1, softWrap = false, overflow = TextOverflow.Visible)
+            if (static) {
+                Text(text, style = strokeStyle, modifier = Modifier.fillMaxWidth())
+            } else {
+                Text(text, style = strokeStyle, maxLines = 1, softWrap = false, overflow = TextOverflow.Visible)
+            }
         }
-        Text(text, style = mainStyle, maxLines = 1, softWrap = false, overflow = TextOverflow.Visible)
+        if (static) {
+            Text(text, style = mainStyle, modifier = Modifier.fillMaxWidth())
+        } else {
+            Text(text, style = mainStyle, maxLines = 1, softWrap = false, overflow = TextOverflow.Visible)
+        }
     }
 }
 
@@ -2029,6 +2058,22 @@ private fun MarqueeSettingsPanel(
                     label = { Text(label) }
                 )
             }
+        }
+
+        // V2.3 需求7：静态显示全部文字开关（打字机特效本身已固定不滚动）
+        Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("文字不滚动（显示全部文字）", style = MaterialTheme.typography.bodyMedium)
+                Text(
+                    if (settings.marqueeEffect == "TYPEWRITER")
+                        "打字机特效本身固定位置逐字显示，无需开启此项"
+                    else "开启后停止横向滚动，自动换行完整显示整段字幕",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Switch(checked = settings.marqueeStatic,
+                onCheckedChange = { scope.launch { store.setMarqueeStatic(it) } })
         }
 
         SettingSlider("滚动速度：${settings.marqueeSpeed} px/s（越大越快）",
@@ -2299,6 +2344,26 @@ private fun FireworksPreview() {
                 text = "时历 · 烟花绽放", fontSize = 30, color = Color.White,
                 brush = null, fontFamily = FontFamily.Default, effect = "FIREWORK", progress = 0f,
                 contrastColor = Color.Black.copy(alpha = 0.6f), plateColor = null
+            )
+        }
+    }
+}
+
+/** V2.3 预览：静态不滚动、完整显示全部文字（保留渐变/描边/阴影）。 */
+@Preview(name = "V2.3 静态不滚动文字", showBackground = true, widthDp = 360, heightDp = 220)
+@Composable
+private fun StaticTickerPreview() {
+    ShiLiTheme {
+        Box(
+            Modifier.fillMaxSize().background(Color(0xFF0B1020)).padding(24.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            TickerText(
+                text = "时历 · 开启「文字不滚动」后，整段字幕会在此自动换行完整显示，不再左右循环滚动。",
+                fontSize = 26, color = Color(0xFF4FC3F7),
+                brush = null, fontFamily = FontFamily.Default, effect = "AURORA", progress = 0f,
+                contrastColor = Color.Black.copy(alpha = 0.55f), plateColor = null,
+                static = true
             )
         }
     }

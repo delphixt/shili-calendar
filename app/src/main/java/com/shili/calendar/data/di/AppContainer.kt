@@ -22,5 +22,5 @@ class AppContainer(context: Context) {
     val settingsDataStore = SettingsDataStore(context.applicationContext)
 
     // 仓库：注入 dao 与网关
-    val eventRepository = EventRepository(database.eventDao(), calendarGateway)
+    val eventRepository = EventRepository(database.eventDao(), calendarGateway, context.applicationContext)
 }

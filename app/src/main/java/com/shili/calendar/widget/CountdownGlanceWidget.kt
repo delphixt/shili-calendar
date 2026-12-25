@@ -1,21 +1,22 @@
 /*
- * CountdownGlanceWidget.kt —— 桌面小部件显示倒计时（V2.2 需求5 · 方案 A 分钟级）
+ * CountdownGlanceWidget.kt —— 桌面小部件显示倒计时（V2.3：多尺寸 / 主题跟随 / 手动刷新 / 天为单位）
  * ============================================================================
- * 设计要点：
- *   · 最小 2×2（180×110dp），override sizeMode 使用 Glance 的 SizeMode.Responsive
- *     适配 2×2 / 4×2 / 4×4；2×2 显示 3 条，更大尺寸最多 7 条（"尽量多显示几条"）。
- *   · 数据与 App 内完全同源：loadWidgetSummary() 直接读 Room/DataStore/日历内核，
- *     复用倒计时页的排序与农历换算口径，不另建数据库。
- *   · 方案 A：AlarmManager 每 60 秒刷新一次，显示"还剩 X天 HH时 MM分"；
- *     无需精确闹钟权限，省电、国产 ROM 后台不易被杀。
- *   · 点击任意一条：actionStartActivity 带 EXTRA_EVENT_ID 打开 MainActivity，
- *     由 AppNavHost 直接定位到对应倒计时详情（编辑弹窗）。
+ * V2.3 需求落地对照：
+ *   1 字号放大：标题 14sp、剩余 13sp、日期 10sp、顶部 13sp（V2.2 为 10/9/8/11sp）。
+ *   2 多尺寸：横向（3×2 / 4×2 / 4×3 / 5×4）、正方形（2×2 / 3×3 / 4×4）、
+ *     竖向（2×3 / 2×4）全覆盖，SizeMode.Responsive 按实际尺寸自动选一档。
+ *   3 主题跟随：summary.darkTheme 由 App 的 themeMode 决定，切换 LIGHT/DARK 即变色。
+ *   5 点击空白处/标题：直接打开 App 倒计时界面（无事件 ID）。
+ *   6 点击条目：打开 App 倒计时界面并高亮/滚动定位到对应条目，不直接进编辑弹窗，
+ *     避免误触修改；用户点到高亮卡片后再点一次即可编辑（与 App 内交互一致）。
+ *   8 右上角 ↻：手动刷新按钮，actionRunCallback<RefreshWidgetActionCallback>。
+ *   9 以天为单位：显示「还剩 N 天 / 就是今天 / 已过去 N 天」，无时分秒。
  *
  * 教学注释：
  *   Android 桌面小部件不能直接用 Jetpack Compose 渲染，系统只认 RemoteViews。
- *   Jetpack Glance 用与 Compose 几乎相同的 DSL 编写界面，底层自动转换成 RemoteViews，
- *   因此无需手写复杂的 RemoteViews / PendingIntent 样板代码。
+ *   Jetpack Glance 用与 Compose 几乎相同的 DSL 编写界面，底层自动转换成 RemoteViews。
  *   本文件同时引入 Compose 与 Glance 两套同名组件，因此用 import as 别名显式区分。
+ *   文件末尾的 @Preview 用标准 Compose 复现相同视觉，供 Android Studio 设计期检视。
  * ============================================================================
  */
 package com.shili.calendar.widget
@@ -29,6 +30,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -45,6 +48,7 @@ import androidx.glance.background as glanceBackground
 import androidx.glance.LocalSize
 import androidx.glance.action.ActionParameters
 import androidx.glance.action.actionParametersOf
+import androidx.glance.action.actionRunCallback
 import androidx.glance.action.actionStartActivity
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
@@ -60,6 +64,7 @@ import androidx.glance.layout.fillMaxSize as glanceFillMaxSize
 import androidx.glance.layout.fillMaxWidth as glanceFillMaxWidth
 import androidx.glance.layout.height as glanceHeight
 import androidx.glance.layout.padding as glancePadding
+import androidx.glance.layout.size as glanceSize
 import androidx.glance.text.FontWeight as GlanceFontWeight
 import androidx.glance.text.Text as GlanceText
 import androidx.glance.text.TextStyle as GlanceTextStyle
@@ -67,75 +72,155 @@ import androidx.glance.unit.ColorProvider
 import com.shili.calendar.MainActivity
 import java.time.LocalDate
 
-/** 2×2 起步，支持中/大尺寸展开更多条目 */
+/**
+ * V2.3 需求2：响应式尺寸矩阵（横向 / 正方形 / 竖向都覆盖）。
+ * Glance 的 SizeMode.Responsive 会根据桌面实际分配给小部件的 DpSize，
+ * 从这组档位里选一个最合适的布局；每个档位对应一套 RemoteViews。
+ *
+ * 说明：Android 桌面格子宽高随机型/启动器不同（约 70~90dp/格），
+ * 这里给出的是"实际可用区域"的近似区间，保证同一档位覆盖常见机型。
+ */
 private val WIDGET_SIZES = setOf(
-    DpSize(180.dp, 110.dp),   // 2×2
-    DpSize(300.dp, 130.dp),   // 4×2
-    DpSize(300.dp, 260.dp),   // 4×4
-    DpSize(380.dp, 260.dp)    // 5×4
+    DpSize(150.dp, 110.dp),   // 2×2 正方形（最小档）
+    DpSize(220.dp, 110.dp),   // 3×2 横向矮
+    DpSize(320.dp, 110.dp),   // 4×2 横向宽
+    DpSize(150.dp, 180.dp),   // 2×3 竖向
+    DpSize(150.dp, 260.dp),   // 2×4 竖向长
+    DpSize(220.dp, 180.dp),   // 3×3 正方形
+    DpSize(320.dp, 180.dp),   // 4×3 横向
+    DpSize(320.dp, 260.dp),   // 4×4 正方形大
+    DpSize(400.dp, 260.dp)    // 5×4 超大横向
 )
 
 /** 点击行时传入 MainActivity 的事件 ID 键 */
 private val EVENT_ID_KEY = ActionParameters.Key<Long>(EXTRA_EVENT_ID)
 
-/** Glance 的 Text/background 需要 ColorProvider 而非直接 Color（支持深浅色主题） */
+/** Glance 的 Text/background 需要 ColorProvider 而非直接 Color */
 private fun cp(color: Color): ColorProvider = ColorProvider(color)
+
+/**
+ * 根据可用宽高推导当前档位的展示策略（纯函数，便于预览与验证）。
+ * · compact：高度较小 → 隐藏副信息与日期行，把空间让给放大的标题/剩余天数。
+ * · showDate：空间足够 → 每条下方显示解析后的阳历日期。
+ * · maxRows：尽量多显示几条，同时避免溢出。
+ */
+private data class WidgetLayoutPlan(
+    val showToday: Boolean,
+    val showDate: Boolean,
+    val maxRows: Int,
+    val padding: androidx.compose.ui.unit.Dp
+)
+
+private fun planFor(size: DpSize): WidgetLayoutPlan = when {
+    size.height < 150.dp -> WidgetLayoutPlan(
+        showToday = false, showDate = false, maxRows = 3, padding = 8.dp
+    )
+    size.height < 220.dp -> WidgetLayoutPlan(
+        showToday = size.width >= 220.dp,
+        showDate = size.width >= 220.dp && size.height >= 165.dp,
+        maxRows = if (size.width < 200.dp) 5 else 4,
+        padding = 10.dp
+    )
+    else -> WidgetLayoutPlan(
+        showToday = true,
+        showDate = size.width >= 220.dp,
+        maxRows = if (size.height >= 250.dp) 7 else 6,
+        padding = 12.dp
+    )
+}
 
 class CountdownGlanceWidget : GlanceAppWidget() {
     override val sizeMode: SizeMode = SizeMode.Responsive(WIDGET_SIZES)
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val summary = runCatching { loadWidgetSummary(context) }
-            .getOrDefault(WidgetSummary("今天", emptyList(), false))
+            .getOrDefault(WidgetSummary("今天", emptyList(), false, resolveWidgetDarkTheme(context, "SYSTEM")))
         provideContent {
             CountdownWidgetContent(summary)
         }
     }
 }
 
-/** Glance 实际渲染的桌面小部件内容（RemoteViews 目标） */
+/**
+ * Glance 实际渲染的桌面小部件内容（RemoteViews 目标）。
+ * 根节点 clickable → 点击非条目区域直接打开 App 倒计时界面（需求5）。
+ */
 @Composable
 private fun CountdownWidgetContent(summary: WidgetSummary) {
     val size = LocalSize.current
-    // 2×2 至少 3 条；高度越大显示越多，最多 7 条
-    val maxRows = when {
-        size.height >= 240.dp -> 7
-        size.height >= 160.dp -> 5
-        else -> 3
-    }
+    val plan = planFor(size)
+    val palette = WidgetPalette.of(summary.darkTheme)
+    // 点击整个小部件（非条目/非刷新按钮）→ 打开 App 倒计时首页
+    val openCountdown = actionStartActivity(MainActivity::class.java)
+    val manualRefresh = actionRunCallback<RefreshWidgetActionCallback>()
+
     GlanceColumn(
         modifier = GlanceModifier
             .glanceFillMaxSize()
-            .glancePadding(10.dp)
-            .glanceBackground(cp(Color(0xFF0F162B)))
+            .glancePadding(plan.padding)
+            .glanceBackground(cp(palette.bg))
             .cornerRadius(14.dp)
+            .clickable(openCountdown)
     ) {
-        GlanceText(
-            text = "时历 · 倒计时",
-            style = GlanceTextStyle(color = cp(Color(0xFF9EC4FF)), fontSize = 11.sp, fontWeight = GlanceFontWeight.Bold),
-            maxLines = 1
-        )
-        GlanceText(
-            text = summary.todayText,
-            style = GlanceTextStyle(color = cp(Color(0xFFB8C9E8)), fontSize = 9.sp),
-            maxLines = 1
-        )
-        GlanceSpacer(GlanceModifier.glanceHeight(4.dp))
-        val rows = summary.rows.take(maxRows)
+        GlanceRow(
+            modifier = GlanceModifier.glanceFillMaxWidth(),
+            verticalAlignment = GlanceAlignment.CenterVertically
+        ) {
+            GlanceText(
+                text = "时历 · 倒计时",
+                style = GlanceTextStyle(
+                    color = cp(palette.header), fontSize = 13.sp, fontWeight = GlanceFontWeight.Bold
+                ),
+                maxLines = 1,
+                modifier = GlanceModifier.defaultWeight()
+            )
+            // V2.3 需求8：手动刷新按钮（点一下立即重绘，不受后台冻结影响）
+            GlanceBox(
+                modifier = GlanceModifier
+                    .glanceSize(24.dp, 24.dp)
+                    .cornerRadius(8.dp)
+                    .glanceBackground(cp(palette.refreshBg))
+                    .clickable(manualRefresh),
+                contentAlignment = GlanceAlignment.Center
+            ) {
+                GlanceText(
+                    text = "↻",
+                    style = GlanceTextStyle(
+                        color = cp(palette.refreshIcon),
+                        fontSize = 15.sp,
+                        fontWeight = GlanceFontWeight.Bold
+                    ),
+                    maxLines = 1
+                )
+            }
+        }
+        if (plan.showToday) {
+            GlanceText(
+                text = summary.todayText,
+                style = GlanceTextStyle(color = cp(palette.today), fontSize = 11.sp),
+                maxLines = 1
+            )
+        }
+        GlanceSpacer(GlanceModifier.glanceHeight(3.dp))
+        val rows = summary.rows.take(plan.maxRows)
         if (rows.isEmpty()) {
             GlanceText(
                 text = "暂无倒计时，打开 App 添加",
-                style = GlanceTextStyle(color = cp(Color(0xFF93A6CB)), fontSize = 10.sp)
+                style = GlanceTextStyle(color = cp(palette.secondary), fontSize = 12.sp)
             )
         } else {
-            rows.forEach { row -> WidgetRow(row) }
+            rows.forEach { row -> WidgetRow(row, palette, plan.showDate) }
         }
     }
 }
 
-/** 单条倒计时行：点击直接跳到对应倒计时的详情页 */
+/** 单条倒计时行：点击进入 App 倒计时页并定位高亮该条目（不直接进编辑弹窗） */
 @Composable
-private fun WidgetRow(row: WidgetCountdownRow) {
+private fun WidgetRow(
+    row: WidgetCountdownRow,
+    palette: WidgetPalette,
+    showDate: Boolean
+) {
     val accent = runCatching { Color(android.graphics.Color.parseColor(row.colorHex)) }
         .getOrDefault(Color(0xFF4F8BFF))
         .let { if (row.expired) it.copy(alpha = 0.45f) else it }
@@ -158,8 +243,8 @@ private fun WidgetRow(row: WidgetCountdownRow) {
             GlanceText(
                 text = row.title,
                 style = GlanceTextStyle(
-                    color = cp(Color(0xFFF3F7FF)),
-                    fontSize = 10.sp,
+                    color = cp(palette.title),
+                    fontSize = 14.sp,
                     fontWeight = GlanceFontWeight.Bold
                 ),
                 maxLines = 1
@@ -170,55 +255,143 @@ private fun WidgetRow(row: WidgetCountdownRow) {
                 text = row.remainingText,
                 style = GlanceTextStyle(
                     color = cp(accent),
-                    fontSize = 9.sp,
+                    fontSize = 13.sp,
                     fontWeight = GlanceFontWeight.Bold
                 ),
                 maxLines = 1
             )
-            GlanceText(
-                text = row.resolvedDate.toString(),
-                style = GlanceTextStyle(
-                    color = cp(Color(0xFF8FA3C8)),
-                    fontSize = 8.sp
-                ),
-                maxLines = 1
-            )
+            if (showDate) {
+                GlanceText(
+                    text = row.resolvedDate.toString(),
+                    style = GlanceTextStyle(color = cp(palette.secondary), fontSize = 10.sp),
+                    maxLines = 1
+                )
+            }
         }
     }
 }
 
-/**
- * 设计期预览：2×2 小部件外观（标准 Compose @Preview，Android Studio 中直接可见）。
- * 说明：Glance 运行时通过 RemoteViews 渲染到桌面；此预览用相同的配色/字号/间距复现视觉，
- * 修改尺寸或颜色请同步改 CountdownWidgetContent / WidgetRow（小部件）与本预览函数。
- */
-@Preview(name = "倒计时桌面小部件 2x2", showBackground = true, widthDp = 180, heightDp = 110)
+// ============================================================================
+// 设计期预览：用标准 Compose 复现 Glance 视觉（Glance 运行时由 RemoteViews 绘制）
+// 修改字号/配色/间距时，请同时改 CountdownWidgetContent / WidgetRow 与本预览。
+// ============================================================================
+
+private fun sampleWidgetSummary(darkTheme: Boolean) = WidgetSummary(
+    todayText = "今天 2026-12-25 周五 · 农历十一月十七",
+    rows = listOf(
+        WidgetCountdownRow(1, "春节", LocalDate.of(2027, 2, 6), 43, "还剩 43 天", "#E53935", false),
+        WidgetCountdownRow(2, "高考", LocalDate.of(2027, 6, 7), 164, "还剩 164 天", "#1565C0", false),
+        WidgetCountdownRow(3, "生日", LocalDate.of(2027, 1, 10), 16, "还剩 16 天", "#00897B", false),
+        WidgetCountdownRow(4, "演唱会", LocalDate.of(2027, 3, 20), 85, "还剩 85 天", "#6A1B9A", false),
+        WidgetCountdownRow(5, "纪念日", LocalDate.of(2026, 12, 28), 3, "还剩 3 天", "#D32F2F", false),
+        WidgetCountdownRow(6, "体检", LocalDate.of(2027, 1, 2), 8, "还剩 8 天", "#0288D1", false),
+        WidgetCountdownRow(7, "年假", LocalDate.of(2027, 2, 1), 38, "还剩 38 天", "#00897B", false)
+    ),
+    hiddenExpired = false,
+    darkTheme = darkTheme
+)
+
+/** 通用预览框：按给定的实际 DpSize 复现 planFor() 的展示策略 */
 @Composable
-private fun CountdownWidgetPreview() {
-    val sample = WidgetSummary(
-        todayText = "今天 2026-12-24 周四 · 农历十一月十六",
-        rows = listOf(
-            WidgetCountdownRow(1, "春节", LocalDate.of(2027, 2, 6), 44, "还剩 44天 08时 20分", "#E53935", false),
-            WidgetCountdownRow(2, "高考", LocalDate.of(2027, 6, 7), 165, "还剩 165天 08时 20分", "#1565C0", false),
-            WidgetCountdownRow(3, "生日", LocalDate.of(2027, 1, 10), 17, "还剩 17天 08时 20分", "#00897B", false)
-        ),
-        hiddenExpired = false
-    )
+private fun WidgetPreviewFrame(widthDp: Int, heightDp: Int, darkTheme: Boolean) {
+    val plan = planFor(DpSize(widthDp.dp, heightDp.dp))
+    val palette = WidgetPalette.of(darkTheme)
+    val sample = sampleWidgetSummary(darkTheme)
     Column(
-        Modifier.fillMaxSize().background(Color(0xFF0F162B)).padding(10.dp)
+        Modifier
+            .fillMaxSize()
+            .background(palette.bg, RoundedCornerShape(14.dp))
+            .padding(plan.padding)
     ) {
-        Text("时历 · 倒计时", color = Color(0xFF9EC4FF), fontSize = 11.sp, fontWeight = FontWeight.Bold)
-        Text(sample.todayText, color = Color(0xFFB8C9E8), fontSize = 9.sp, maxLines = 1)
-        Spacer(Modifier.height(4.dp))
-        sample.rows.forEach { row ->
-            Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(row.title, color = Color(0xFFF3F7FF), fontSize = 10.sp, fontWeight = FontWeight.Bold,
-                    modifier = Modifier.weight(1f), maxLines = 1)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                "时历 · 倒计时",
+                color = palette.header,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.weight(1f),
+                maxLines = 1
+            )
+            Row(
+                Modifier
+                    .size(24.dp)
+                    .background(palette.refreshBg, RoundedCornerShape(8.dp)),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = androidx.compose.foundation.layout.Arrangement.Center
+            ) {
+                Text("↻", color = palette.refreshIcon, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+        if (plan.showToday) {
+            Text(sample.todayText, color = palette.today, fontSize = 11.sp, maxLines = 1)
+        }
+        Spacer(Modifier.height(3.dp))
+        sample.rows.take(plan.maxRows).forEach { row ->
+            val accent = runCatching { Color(android.graphics.Color.parseColor(row.colorHex)) }
+                .getOrDefault(Color(0xFF4F8BFF))
+                .let { if (row.expired) it.copy(alpha = 0.45f) else it }
+            Row(
+                Modifier.fillMaxWidth().padding(vertical = 3.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    row.title,
+                    color = palette.title,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.weight(1f),
+                    maxLines = 1
+                )
                 Column(horizontalAlignment = Alignment.End) {
-                    Text(row.remainingText, color = Color(0xFF64B5F6), fontSize = 9.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                    Text(row.resolvedDate.toString(), color = Color(0xFF8FA3C8), fontSize = 8.sp, maxLines = 1)
+                    Text(
+                        row.remainingText,
+                        color = accent,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1
+                    )
+                    if (plan.showDate) {
+                        Text(
+                            row.resolvedDate.toString(),
+                            color = palette.secondary,
+                            fontSize = 10.sp,
+                            maxLines = 1
+                        )
+                    }
                 }
             }
         }
     }
 }
+
+@Preview(name = "小部件 2×2 深色", showBackground = true, widthDp = 150, heightDp = 110)
+@Composable
+private fun WidgetPreview2x2Dark() = WidgetPreviewFrame(150, 110, darkTheme = true)
+
+@Preview(name = "小部件 2×2 浅色", showBackground = true, widthDp = 150, heightDp = 110)
+@Composable
+private fun WidgetPreview2x2Light() = WidgetPreviewFrame(150, 110, darkTheme = false)
+
+@Preview(name = "小部件 3×2 横向", showBackground = true, widthDp = 220, heightDp = 110)
+@Composable
+private fun WidgetPreview3x2() = WidgetPreviewFrame(220, 110, darkTheme = true)
+
+@Preview(name = "小部件 4×2 横向宽", showBackground = true, widthDp = 320, heightDp = 110)
+@Composable
+private fun WidgetPreview4x2() = WidgetPreviewFrame(320, 110, darkTheme = false)
+
+@Preview(name = "小部件 2×3 竖向", showBackground = true, widthDp = 150, heightDp = 180)
+@Composable
+private fun WidgetPreview2x3() = WidgetPreviewFrame(150, 180, darkTheme = true)
+
+@Preview(name = "小部件 3×3 正方形", showBackground = true, widthDp = 220, heightDp = 180)
+@Composable
+private fun WidgetPreview3x3() = WidgetPreviewFrame(220, 180, darkTheme = false)
+
+@Preview(name = "小部件 4×3 横向大", showBackground = true, widthDp = 320, heightDp = 180)
+@Composable
+private fun WidgetPreview4x3() = WidgetPreviewFrame(320, 180, darkTheme = true)
+
+@Preview(name = "小部件 4×4 大正方形", showBackground = true, widthDp = 320, heightDp = 260)
+@Composable
+private fun WidgetPreview4x4() = WidgetPreviewFrame(320, 260, darkTheme = false)

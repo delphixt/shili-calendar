@@ -167,6 +167,8 @@ fun AppNavHost(
                 startDestination = "countdown",
                 modifier = if (marqueeFullscreen) Modifier else Modifier.padding(padding)
             ) {
+                // V2.3 需求5/6：点小部件空白 deepLinkEventId=-1 → 直接进倒计时首页；
+                // 点某条 deepLinkEventId>0 → 进倒计时首页并滚动高亮该条目（不直接弹编辑框）
                 composable("countdown") {
                     CountdownRoute(
                         gateway = container.calendarGateway,

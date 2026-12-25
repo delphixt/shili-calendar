@@ -25,9 +25,9 @@ fun HelpScreen(onBack: () -> Unit) {
     }) { pad ->
         Column(Modifier.padding(pad).padding(16.dp).verticalScroll(rememberScrollState())) {
             HelpSection("倒计时", listOf(
-                "以每天 0:00 为分隔点显示剩余天数；可新增阳历/农历日期事件。",
+                "V2.3 起以「天」为单位，只显示剩余/已过去天数，不再显示时分秒；可新增阳历/农历日期事件。",
                 "支持按日期、剩余天数、名称、创建顺序等多种排序。",
-                "长按任意倒计时卡片可弹出菜单，进行编辑或删除。"
+                "长按任意倒计时卡片可弹出菜单，进行复制、编辑或删除。"
             ))
             HelpSection("节气", listOf(
                 "展示阳历年的 24 节气及精确交接时刻（精确到秒）。",
@@ -42,8 +42,17 @@ fun HelpScreen(onBack: () -> Unit) {
             ))
             HelpSection("流光字幕", listOf(
                 "滚动字幕的所有设置都在字幕页右上角齿轮中：速度、字体、字号、文字/背景颜色、特效、真全屏、两遍间隔。",
+                "开启「文字不滚动（显示全部文字）」后，字幕停止横向滚动并自动换行完整显示全部文字（打字机特效本身固定不滚动）。",
                 "预置主题会按当前使用的主题/特效自动定位，无需手动滑动查找。",
                 "真全屏覆盖刘海、状态栏和导航栏；从屏幕边缘滑入可临时显示系统栏。"
+            ))
+            HelpSection("桌面小部件", listOf(
+                "添加：设置页点「向桌面添加倒计时小部件」，系统弹窗确认后由桌面放置；也可在桌面长按 → 小部件 → 时历。无需任何权限。",
+                "尺寸：支持 2×2、3×2、4×2、2×3、2×4、3×3、4×3、4×4、5×4 等横向/正方形/竖向档位，尺寸越大显示条目越多。",
+                "主题：跟随设置页「主题模式」变化（跟随系统 / 浅色 / 深色）。",
+                "刷新（无需常驻后台）：系统每 30 分钟自动刷新 + 每日零点刷新 + App 内增删改或改主题即时同步；"
+                    + "若国产 ROM 冻结后台，点小部件右上角「↻」手动刷新，或在设置页点「立即刷新已添加的小部件」。",
+                "点击：点小部件空白处或标题直接打开 App 倒计时首页；点某一条会打开倒计时页并滚动高亮该条目，再点一次卡片即可编辑。"
             ))
             HelpSection("翻页手势", listOf(
                 "在倒计时、节气、工具、字幕、设置等主界面左右滑动，可切换相邻卡片。",
@@ -78,7 +87,8 @@ fun AboutScreen(onBack: () -> Unit) {
     }) { pad ->
         Column(Modifier.padding(pad).padding(16.dp).verticalScroll(rememberScrollState())) {
             Text("时历 · ShiLi Calendar", style = MaterialTheme.typography.headlineMedium)
-            Text("版本 1.4.0（渐变特效、生肖互查增强、卡片滑动翻页、节气年份交互）", style = MaterialTheme.typography.bodyMedium,
+            Text("版本 2.3.0（小部件多尺寸/主题跟随/手动刷新、字幕静态显示、倒计时按天口径）",
+                style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
             Spacer(Modifier.height(16.dp))
             Text("寓意「历历在目、历法在掌」，集倒计时、节气查询、农历阳历互查、日期推算、流光字幕于一体。",

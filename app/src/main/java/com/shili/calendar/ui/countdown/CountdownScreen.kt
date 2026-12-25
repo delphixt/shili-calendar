@@ -13,6 +13,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -39,8 +40,8 @@ import com.shili.calendar.ui.editor.EventEditorScreen
 import com.shili.calendar.ui.theme.ShiLiTheme
 import com.shili.calendar.util.CountdownVmFactory
 import com.shili.calendar.util.rememberCopyText
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.first
 
 /** 倒计时路由：持有 ViewModel、编辑弹窗与删除确认状态 */
 @Composable
@@ -48,26 +49,44 @@ fun CountdownRoute(
     gateway: CalendarGateway,
     repo: EventRepository,
     settingsFlow: Flow<AppSettings>,
-    /** V2.2 需求5：桌面小部件点击带来的事件 ID，直接打开对应倒计时详情 */
+    /**
+     * V2.3 需求5/6：桌面小部件点击带来的事件 ID（>0 表示点击了某条，否则为空表示点击空白处）。
+     * 决策：统一打开「倒计时界面」，有 ID 时滚动并高亮对应卡片，不直接弹编辑框——
+     * 避免误触改动数据，也让"点空白/点条目"的语义保持一致；再点一次高亮卡片即可编辑。
+     */
     openEventId: Long? = null,
     onDeepLinkHandled: () -> Unit = {}
 ) {
     val vm: CountdownViewModel = viewModel(factory = CountdownVmFactory(repo, gateway, settingsFlow))
     val state by vm.uiState.collectAsState()
+    val listState = rememberLazyListState()
 
     var showEditor by remember { mutableStateOf(false) }
     var editorTarget by remember { mutableStateOf<CountdownEvent?>(null) }
     var pendingDelete by remember { mutableStateOf<CountdownEvent?>(null) }
+    var pendingFocusEventId by remember { mutableLongStateOf(-1L) }
+    var highlightEventId by remember { mutableLongStateOf(-1L) }
     val copy = rememberCopyText()
 
+    // ① 接收 Intent 后立刻消费掉，避免重组时重复处理
     LaunchedEffect(openEventId) {
         if (openEventId != null) {
-            val target = repo.allEvents().first().firstOrNull { it.id == openEventId }
-            if (target != null) {
-                editorTarget = target
-                showEditor = true
-            }
+            pendingFocusEventId = openEventId
             onDeepLinkHandled()
+        }
+    }
+    // ② 等 Room 数据加载完成后滚动到目标卡片并短暂高亮（2.6 秒后自动恢复）
+    LaunchedEffect(pendingFocusEventId, state.events) {
+        val id = pendingFocusEventId
+        if (id > 0) {
+            val index = state.events.indexOfFirst { it.event.id == id }
+            if (index >= 0) {
+                listState.animateScrollToItem(index)
+                highlightEventId = id
+                delay(2600L)
+                if (highlightEventId == id) highlightEventId = -1L
+                pendingFocusEventId = -1L
+            }
         }
     }
 
@@ -76,6 +95,8 @@ fun CountdownRoute(
             state = state,
             vm = vm,
             gateway = gateway,
+            listState = listState,
+            highlightEventId = highlightEventId,
             onAdd = { editorTarget = null; showEditor = true },
             onEdit = { editorTarget = it; showEditor = true },
             onDelete = { pendingDelete = it },
@@ -118,6 +139,8 @@ private fun CountdownContent(
     state: CountdownUiState,
     vm: CountdownViewModel,
     gateway: CalendarGateway,
+    listState: LazyListState,
+    highlightEventId: Long,
     onAdd: () -> Unit,
     onEdit: (CountdownEvent) -> Unit,
     onDelete: (CountdownEvent) -> Unit,
@@ -125,6 +148,7 @@ private fun CountdownContent(
 ) {
     Box(Modifier.fillMaxSize()) {
     LazyColumn(
+        state = listState,
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp, 16.dp, 16.dp, 88.dp)
     ) {
@@ -175,6 +199,7 @@ private fun CountdownContent(
                 model = model,
                 vm = vm,
                 gateway = gateway,
+                highlighted = model.event.id == highlightEventId,
                 onEdit = { onEdit(model.event) },
                 onDelete = { onDelete(model.event) },
                 onCopy = { onCopy(model) }
@@ -197,6 +222,7 @@ private fun EventCard(
     model: EventUiModel,
     vm: CountdownViewModel,
     gateway: CalendarGateway,
+    highlighted: Boolean,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
     onCopy: () -> Unit
@@ -237,6 +263,8 @@ private fun EventCard(
                     )
                 },
             shape = RoundedCornerShape(16.dp),
+            // V2.3 需求6：小部件点条目跳转后，用强调色描边短暂高亮，指明"就是这一条"
+            border = if (highlighted) androidx.compose.foundation.BorderStroke(2.dp, baseColor) else null,
             colors = CardDefaults.cardColors(containerColor = container)
         ) {
             Row(
@@ -261,7 +289,8 @@ private fun EventCard(
                             )
                         }
                     }
-                    Text("${model.resolvedDate} ${model.event.targetTime}",
+                    // V2.3 需求9：倒计时以天为单位，不再显示时分秒
+                    Text(model.resolvedDate.toString(),
                         style = MaterialTheme.typography.bodySmall,
                         color = secondaryText)
                     // V1.3 需求4：卡片直接显示星期/农历/节气/星座，便于快速判断
@@ -323,14 +352,21 @@ private fun EventCardPreview() {
     ShiLiTheme {
         Column(Modifier.padding(16.dp)) {
             PreviewCard("高考", 128, "#D32F2F", gateway, expired = false)
-            PreviewCard("春节", 15, "#00897B", gateway, expired = false)
+            PreviewCard("春节", 15, "#00897B", gateway, expired = false, highlighted = true)
             PreviewCard("已过去的演唱会", 36, "#6A1B9A", gateway, expired = true)
         }
     }
 }
 
 @Composable
-private fun PreviewCard(title: String, days: Int, color: String, gateway: CalendarGateway, expired: Boolean) {
+private fun PreviewCard(
+    title: String,
+    days: Int,
+    color: String,
+    gateway: CalendarGateway,
+    expired: Boolean,
+    highlighted: Boolean = false
+) {
     val base = runCatching { Color(android.graphics.Color.parseColor(color)) }
         .getOrDefault(MaterialTheme.colorScheme.primary)
     val accent = if (expired) base.copy(alpha = 0.30f) else base
@@ -341,8 +377,12 @@ private fun PreviewCard(title: String, days: Int, color: String, gateway: Calend
     val secondary = if (expired) MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.40f)
                     else MaterialTheme.colorScheme.onSurfaceVariant
     val date = gateway.today().plusDays(days.toLong())
-    Card(Modifier.fillMaxWidth().padding(vertical = 6.dp), shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = container)) {
+    Card(
+        Modifier.fillMaxWidth().padding(vertical = 6.dp),
+        shape = RoundedCornerShape(16.dp),
+        border = if (highlighted) androidx.compose.foundation.BorderStroke(2.dp, base) else null,
+        colors = CardDefaults.cardColors(containerColor = container)
+    ) {
         Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween) {
             Column(Modifier.weight(1f)) {
@@ -354,7 +394,7 @@ private fun PreviewCard(title: String, days: Int, color: String, gateway: Calend
                         Text("已过期", style = MaterialTheme.typography.labelSmall, color = secondary)
                     }
                 }
-                Text("$date 00:00:00", style = MaterialTheme.typography.bodySmall, color = secondary)
+                Text("$date", style = MaterialTheme.typography.bodySmall, color = secondary)
                 Text(gateway.briefOf(date), style = MaterialTheme.typography.bodySmall, color = secondary)
             }
             Column(horizontalAlignment = Alignment.End) {

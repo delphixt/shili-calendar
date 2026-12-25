@@ -6,7 +6,7 @@
 -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- 权限清单：网络（预留节假日在线更新）+ 开机自启恢复小部件分钟级刷新；无相机/定位/通讯录等敏感权限 -->
+    <!-- 权限清单：网络（预留节假日在线更新）+ 开机自启恢复小部件每日零点刷新；无相机/定位/通讯录等敏感权限 -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
@@ -34,7 +34,7 @@
             </intent-filter>
         </activity>
 
-        <!-- V2.2 桌面小部件接收器：Glance 宿主 + 分钟级刷新广播 -->
+        <!-- V2.2 / V2.3 桌面小部件接收器：Glance 宿主 + 自动/手动刷新广播 -->
         <receiver
             android:name=".widget.CountdownWidgetReceiver"
             android:exported="true"
@@ -47,7 +47,7 @@
                 android:resource="@xml/countdown_widget_info" />
         </receiver>
 
-        <!-- 开机后重新注册小部件分钟级刷新闹钟 -->
+        <!-- 开机后重新注册小部件每日零点刷新闹钟并立即刷新一次 -->
         <receiver
             android:name=".widget.WidgetBootReceiver"
             android:enabled="true"
