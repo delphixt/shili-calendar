@@ -32,8 +32,8 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import androidx.glance.GlanceId
-import androidx.glance.action.ActionCallback
 import androidx.glance.action.ActionParameters
+import androidx.glance.appwidget.action.ActionCallback
 import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.ZoneId
@@ -104,7 +104,7 @@ private fun dailyPendingIntent(context: Context): PendingIntent =
  * 且无需在 RemoteViews 里拼装隐式广播。
  */
 class RefreshWidgetActionCallback : ActionCallback {
-    override suspend fun onRun(
+    override suspend fun onAction(
         context: Context,
         glanceId: GlanceId,
         parameters: ActionParameters

@@ -162,7 +162,6 @@ fun EventEditorScreen(
                                 title = template.name
                                 solarDate = standardDate
                                 isLunar = false
-                                targetTime = "00:00:00"
                             }) { Text("使用标准日期") }
                         }
                     }
@@ -183,7 +182,6 @@ fun EventEditorScreen(
                                 title = template.name
                                 date?.let { solarDate = it }
                                 isLunar = false
-                                targetTime = "00:00:00"
                             },
                             label = { Text(template.name) },
                             modifier = Modifier.padding(end = 8.dp)
