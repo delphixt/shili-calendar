@@ -167,7 +167,7 @@ private val V16_THEMES = listOf(
         textGradient = "#39FF14|#00E676|#B9FF66|#C8FFE0",
         bgGradient = "",
         contrastOutline = true,
-        hueBase = 125f, hueSpan = 90f, huePeriod = 9700, textHuePeriod = 3900
+        hueBase = 125f, hueSpan = 22f, huePeriod = 9700, textHuePeriod = 3900
     ),
     // ---- 粒子星爆：参考 Particle 的爆炸粒子，自研 Canvas 粒子系统 ----
     MarqueeTheme(
@@ -276,7 +276,7 @@ private val V16_THEMES = listOf(
         textGradient = "#00FF41|#C8FFD4|#39FF14|#EAFFE4",
         bgGradient = "",
         contrastOutline = true,
-        hueBase = 125f, hueSpan = 95f, huePeriod = 9200, textHuePeriod = 3800
+        hueBase = 125f, hueSpan = 20f, huePeriod = 9200, textHuePeriod = 3800
     ),
     // ============ V1.8 新增 3 个文字特效主题 ============
     // 3D 立体文字：多层偏移堆叠 + 背景色相呼吸灯
@@ -375,7 +375,7 @@ fun hueSpanForEffect(effect: String): Float = when (effect) {
     "NEBULA" -> 55f
     "OCEAN" -> 48f
     "SUNSET" -> 32f
-    "MATRIX_RAIN" -> 90f
+    "MATRIX_RAIN" -> 22f
     "PARTICLE" -> 155f
     "TWEEN" -> 125f
     "NEON_GRID" -> 70f
@@ -384,7 +384,7 @@ fun hueSpanForEffect(effect: String): Float = when (effect) {
     "BUBBLE_BG" -> 40f
     "PARTICLES_BG" -> 35f
     "FLOW_BG" -> 120f
-    "MATRIX_RAIN_BG" -> 95f
+    "MATRIX_RAIN_BG" -> 20f
     "TEXT_3D" -> 130f
     "TYPEWRITER" -> 60f
     "TIME_BG" -> 55f

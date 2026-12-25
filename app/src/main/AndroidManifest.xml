@@ -34,18 +34,107 @@
             </intent-filter>
         </activity>
 
-        <!-- V2.2 / V2.3 桌面小部件接收器：Glance 宿主 + 自动/手动刷新广播 -->
+        <!-- V2.5 桌面小部件接收器族：6 档尺寸共用同一 label，小米详情页自动聚合 -->
         <receiver
             android:name=".widget.CountdownWidgetReceiver"
             android:exported="true"
-            android:label="@string/app_name">
+            android:label="@string/widget_name">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
                 <action android:name="android.appwidget.action.APPWIDGET_OPTIONS_CHANGED" />
+                <action android:name="miui.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/countdown_widget_info" />
+            <meta-data
+                android:name="miuiWidget"
+                android:value="true" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.CountdownWidget4x2Receiver"
+            android:exported="true"
+            android:label="@string/widget_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="android.appwidget.action.APPWIDGET_OPTIONS_CHANGED" />
+                <action android:name="miui.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/countdown_widget_4x2" />
+            <meta-data
+                android:name="miuiWidget"
+                android:value="true" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.CountdownWidget2x4Receiver"
+            android:exported="true"
+            android:label="@string/widget_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="android.appwidget.action.APPWIDGET_OPTIONS_CHANGED" />
+                <action android:name="miui.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/countdown_widget_2x4" />
+            <meta-data
+                android:name="miuiWidget"
+                android:value="true" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.CountdownWidget3x3Receiver"
+            android:exported="true"
+            android:label="@string/widget_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="android.appwidget.action.APPWIDGET_OPTIONS_CHANGED" />
+                <action android:name="miui.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/countdown_widget_3x3" />
+            <meta-data
+                android:name="miuiWidget"
+                android:value="true" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.CountdownWidget4x3Receiver"
+            android:exported="true"
+            android:label="@string/widget_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="android.appwidget.action.APPWIDGET_OPTIONS_CHANGED" />
+                <action android:name="miui.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/countdown_widget_4x3" />
+            <meta-data
+                android:name="miuiWidget"
+                android:value="true" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.CountdownWidget4x4Receiver"
+            android:exported="true"
+            android:label="@string/widget_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="android.appwidget.action.APPWIDGET_OPTIONS_CHANGED" />
+                <action android:name="miui.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/countdown_widget_4x4" />
+            <meta-data
+                android:name="miuiWidget"
+                android:value="true" />
         </receiver>
 
         <!-- V2.4：系统确认添加小部件后的成功回调接收器（无需任何权限） -->

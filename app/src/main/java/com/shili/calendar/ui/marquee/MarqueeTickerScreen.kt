@@ -149,7 +149,7 @@ private val EFFECTS = listOf(
 
 /** 需要全屏特效层的效果（V2.1 追加烟花） */
 private val FULLSCREEN_EFFECTS = setOf(
-    "AURORA", "NEBULA", "OCEAN", "SUNSET", "MATRIX", "MATRIX_RAIN", "NEON_GRID", "PARTICLE", "TWEEN", "HUE_CYCLE",
+    "AURORA", "NEBULA", "OCEAN", "SUNSET", "MATRIX_RAIN", "NEON_GRID", "PARTICLE", "TWEEN", "HUE_CYCLE",
     "MESH_GRADIENT", "AURORA_BG", "BUBBLE_BG", "PARTICLES_BG", "FLOW_BG", "MATRIX_RAIN_BG",
     "TEXT_3D", "TYPEWRITER", "TIME_BG", "TIME_BG_BREATH", "FIREWORK"
 )
@@ -359,20 +359,11 @@ fun MarqueeTickerScreen(
 
     val textColor = parseColor(settings.marqueeColor, Color(0xFF4FC3F7))
     val bgColor = parseColor(settings.marqueeBgColor, Color(0xFF0B1020))
-    // V2.4 需求3：黑客代码雨 / 矩阵雨背景使用宽色域高亮渐变（90~100°），
-    // 并把背景压到很暗，避免文字色相大部分时间与底色相近。
-    val wideMatrixHue = settings.marqueeEffect == EFFECT_MATRIX_RAIN ||
-        settings.marqueeEffect == "MATRIX_RAIN_BG"
+    // V2.5 需求2：黑客帝国 / 黑客代码雨 / 矩阵雨背景完全还原到 V2.3 原始色域与渲染，
+    // 不再叠加 V2.4 的宽色域高亮与压暗背景处理。
     // 文字渐变（用文字色相周期）
     val textBrush = when {
-        dynamicEnabled -> Brush.linearGradient(
-            hueGradient(
-                textHue, 5,
-                if (wideMatrixHue) 100f else 30f,
-                if (wideMatrixHue) 0.95f else 0.85f,
-                if (wideMatrixHue) 1.0f else 0.95f
-            )
-        )
+        dynamicEnabled -> Brush.linearGradient(hueGradient(textHue, 4, 30f, 0.85f, 0.95f))
         parseGradient(settings.marqueeTextGradient).isNotEmpty() ->
             Brush.linearGradient(parseGradient(settings.marqueeTextGradient))
         settings.marqueeColorEnd.isNotBlank() ->
@@ -382,14 +373,7 @@ fun MarqueeTickerScreen(
     // 背景渐变（用背景色相周期）；代码雨强制纯黑，不使用互补浅色
     val bgBrush = when {
         isMatrixRain -> null
-        dynamicEnabled -> Brush.linearGradient(
-            hueGradient(
-                bgHue + 180f, 4,
-                if (wideMatrixHue) 40f else 24f,
-                0.16f,
-                if (wideMatrixHue) 0.30f else 0.60f
-            )
-        )
+        dynamicEnabled -> Brush.linearGradient(hueGradient(bgHue + 180f, 4, 24f, 0.20f, 0.60f))
         parseGradient(settings.marqueeBgGradient).isNotEmpty() ->
             Brush.linearGradient(parseGradient(settings.marqueeBgGradient))
         settings.marqueeBgColorEnd.isNotBlank() ->
@@ -496,7 +480,7 @@ fun MarqueeTickerScreen(
             effect = settings.marqueeEffect,
             hue = bgHue,
             progress = fx,
-            textColors = hueGradient(textHue, 6, if (wideMatrixHue) 100f else 45f, 0.9f, 0.98f),
+            textColors = hueGradient(textHue, 6, 45f, 0.9f, 0.98f),
             nowText = nowText,
             modifier = Modifier.matchParentSize()
         )
@@ -513,7 +497,7 @@ fun MarqueeTickerScreen(
                 progress = fx,
                 accent = textColor,
                 hue = textHue,
-                textGradient = hueGradient(textHue, 6, if (wideMatrixHue) 100f else 45f, 0.9f, 0.98f),
+                textGradient = hueGradient(textHue, 6, 45f, 0.9f, 0.98f),
                 modifier = Modifier.matchParentSize()
             )
         }
@@ -749,8 +733,8 @@ private fun BackdropLayer(
                     )
                 }
             }
-            "MATRIX", EFFECT_MATRIX_RAIN -> {
-                // 黑客帝国 / 黑客代码雨：纯黑底 + 极淡绿径向辉光（不是条状传送带）
+            EFFECT_MATRIX_RAIN -> {
+                // 黑客代码雨：纯黑底 + 极淡绿径向辉光（不是条状传送带）
                 drawRect(Color(0xFF000000), size = size)
                 drawCircle(
                     brush = Brush.radialGradient(
@@ -1488,8 +1472,8 @@ private fun FullscreenEffect(
                     )
                 }
             }
-            "MATRIX", EFFECT_MATRIX_RAIN -> {
-                // 黑客帝国 / 黑客代码雨：纯 ASCII 字符雨；绝无日文/假名
+            EFFECT_MATRIX_RAIN -> {
+                // 纯 ASCII：数字 + 大小写字母 + 代码符号；绝无日文/假名
                 val chars = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz<>{}[]()/\\|=+-*\$%&@!?:;."
                 // V2.0 修正：字号用 sp，列宽/行距由实测字宽推导（不再写死 22/21px），
                 // 高密度屏不再重叠；速度改用 12s 慢相位，一屏约 12s 落完，清晰可辨。
@@ -1720,8 +1704,13 @@ private fun TickerText(
         )
     } else null
 
-    // V2.4 需求3：静态模式不再"一刀切"退化为纯文本——保留各特效专属装饰
-    // （黑客帝国扫描线、3D 立体厚度、代码雨发光、补间动效等），仅把单行改为可换行。
+    // V2.5 需求2：黑客帝国 / 黑客代码雨 / 矩阵雨背景还原 V2.3 原始静态行为
+    // （静态时统一走可换行 ReadableText，不额外叠加扫描线或字符雨装饰）。
+    if (static && (effect == "MATRIX" || effect == EFFECT_MATRIX_RAIN || effect == "MATRIX_RAIN_BG")) {
+        return ReadableText(text, baseStyle, strokeStyle, plateColor, modifier, static = true)
+    }
+
+    // V2.4 需求3：其余特效静态模式保留专属装饰（3D 立体厚度、补间动效等），仅改为可换行。
     when (effect) {
         "BLINK" -> {
             val blink = rememberInfiniteTransition(label = "blink")
@@ -1770,7 +1759,7 @@ private fun TickerText(
             text, baseStyle, strokeStyle, plateColor,
             modifier.drawWithContent {
                 drawContent()
-                // 黑客帝国扫描线：静态与滚动模式都保留，避免"不滚动就没有特效"
+                // 原版数字雨的扫描线属于 MATRIX 主题，V1.6 代码雨 MATRIX_RAIN 已彻底去掉
                 for (y in 0 until size.height.toInt() step 6) {
                     drawRect(
                         color = Color.Black.copy(alpha = 0.22f),

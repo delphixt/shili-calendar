@@ -59,21 +59,21 @@
 
 | 想改什么 | 改哪里 |
 |---|---|
-| 位置/初始尺寸（真 2×2 起步） | `app/src/main/res/xml/countdown_widget_info.xml`：`minWidth/minHeight=110dp`、`minResizeWidth/Height=110dp`、`maxResizeWidth/Height=420/320dp`、`targetCellWidth/Height=2`、`previewLayout=@layout/widget_preview`（V2.4 修复只出 3×2） |
-| 各尺寸显示几条 | `widget/CountdownGlanceWidget.kt` `planFor(DpSize)` 按可用高度反推行数（3~8 条，消除底部空白）与 `WIDGET_SIZES`（9 档）；详见 `docs/25` 与 `docs/26` |
+| 位置/初始尺寸（6 档独立入口） | `AndroidManifest.xml` 中 6 个同 label 的 receiver，各自指向 `res/xml/countdown_widget_*.xml`（2×2、4×2、2×4、3×3、4×3、4×4）；`targetCellWidth/Height` 控默认格数、`minResize*/maxResize*` 控可拉伸范围、`previewLayout=@layout/widget_preview` 控选择器预览。`miuiWidget=true` 让小米小部件中心聚合展示 |
+| 各尺寸显示几条 / 底部空白 | `widget/CountdownGlanceWidget.kt` `SizeMode.Exact`（真实尺寸）+ `planFor(DpSize)` 按真实高度反推 2~9 条 + 条目容器/每行 `defaultWeight()` 均匀撑满高度；详见 `docs/27` |
 | 字号/颜色/间距 | `CountdownWidgetContent` 与 `WidgetRow` 的 `GlanceTextStyle`、`padding`、`background`；配色在 `WidgetCountdownData.kt` `WidgetPalette.DARK/LIGHT`；同步改 `WidgetPreviewFrame` 让预览一致 |
-| 刷新（自动 + 手动） | `res/xml/countdown_widget_info.xml` `updatePeriodMillis=1800000`；`widget/WidgetRefreshAlarm.kt` `forceUpdateAllWidgets()` / `RefreshWidgetActionCallback` / `WIDGET_REFRESH_TICK`；手动刷新按钮在 `CountdownWidgetContent` 右上角 ↻ |
+| 刷新（自动 + 手动） | 全部 6 档 XML 的 `updatePeriodMillis=1800000`；`widget/WidgetRefreshAlarm.kt` `requestWidgetRefresh()` 遍历 6 个 Provider、`forceUpdateAllWidgets()` / `RefreshWidgetActionCallback` / `WIDGET_REFRESH_TICK`；手动刷新按钮在 `CountdownWidgetContent` 右上角 ↻ |
 | 显示内容（按天） | `widget/WidgetCountdownData.kt` `formatDayRemaining()`（V2.3 去掉时分秒） |
 | 点击跳转目标 | `CountdownGlanceWidget.kt` 根节点 `openCountdown`（点空白直达倒计时首页）与 `WidgetRow.clickAction`（带 `EXTRA_EVENT_ID`）；`CountdownScreen.kt` `CountdownRoute` 滚动并高亮对应条目 |
-| 添加小部件 | `ui/settings/SettingsScreen.kt`「向桌面添加倒计时小部件」→ `widget/WidgetPinHelper.kt`（V2.4：小米 extras + 成功回调 + 失败指引弹窗） |
+| 添加小部件 | `ui/settings/SettingsScreen.kt`「向桌面添加倒计时小部件」→ `widget/WidgetPinHelper.kt`（V2.5：小米详情页官方 extras + `miuiWidget=true` + AppOps 10017 权限检测与直达、`WidgetPinGuideDialog` 引导） |
 | 数据来源与主题 | `widget/CountdownGlanceWidget.kt` `provideContent` 内 `collectAsState` 订阅 `settingsDataStore.settings` 与 `eventRepository.allEvents()`，经 `WidgetCountdownData.kt` `buildWidgetSummary()` 派生（V2.4 主题实时同步） |
 
 ### 小部件设计期预览说明
 Android 桌面小部件运行时由系统 `RemoteViews` 渲染，不能直接把 `@Composable` 画到桌面上；
 因此 `widget/CountdownGlanceWidget.kt` 内提供了 **8 个标准 Compose `@Preview`**（`WidgetPreviewFrame`），
-按相同配色/字号/间距复现 2×2、3×2、4×2、2×3、2×4、3×3、4×3、4×4 与深浅主题，在 Android Studio 的 Design/Split 视图中直接可见。
-如需在真实桌面验证，可在设置页点「向桌面添加倒计时小部件」由系统弹窗确认，或长按桌面空白处 → 小部件 → 时历 → 拖到桌面；
-右上角 ↻ 可随时手动刷新，自动刷新机制见 `docs/25`。
+另有 `ui/settings/SettingsScreen.kt` 的「添加小部件引导弹窗」预览，在 Android Studio 的 Design/Split 视图中直接可见。
+如需在真实桌面验证，可在设置页点「向桌面添加倒计时小部件」打开小米小部件中心或系统确认框，
+或桌面双指捏合 → 小部件 → 时历 → 任选 6 档尺寸；右上角 ↻ 可随时手动刷新，自动刷新机制见 `docs/25` 与 `docs/27`。
 
 ---
 

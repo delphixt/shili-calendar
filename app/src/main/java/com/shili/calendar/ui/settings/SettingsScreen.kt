@@ -28,6 +28,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.shili.calendar.data.settings.AppSettings
 import com.shili.calendar.ui.theme.ShiLiTheme
 import com.shili.calendar.util.SettingsVmFactory
+import com.shili.calendar.widget.PinResult
 import com.shili.calendar.widget.WidgetPinHelper
 import com.shili.calendar.widget.requestWidgetRefresh
 import androidx.compose.material3.AlertDialog
@@ -42,8 +43,8 @@ fun SettingsScreen(
     val vm: SettingsViewModel = viewModel(factory = vmFactory())
     val settings by vm.settings.collectAsState()
     val context = LocalContext.current
-    // V2.4：桌面未弹出确认框时给出清晰指引（HyperOS 等 ROM 可能拦截应用内 Pin 请求）
-    var pinFallbackReason by remember { mutableStateOf<String?>(null) }
+    // V2.5：每次点「添加」都弹出明确的引导框，含小米特殊权限直达按钮 + 6 档尺寸说明
+    var pinResult by remember { mutableStateOf<PinResult?>(null) }
 
     SettingsBody(
         settings = settings,
@@ -53,10 +54,9 @@ fun SettingsScreen(
         onShowExpired = { vm.setShowExpired(it) },
         onAddWidget = {
             val result = WidgetPinHelper.requestPin(context)
+            pinResult = result
             if (result.accepted) {
                 Toast.makeText(context, result.reason, Toast.LENGTH_SHORT).show()
-            } else {
-                pinFallbackReason = result.reason
             }
         },
         onRefreshWidget = { requestWidgetRefresh(context) },
@@ -64,24 +64,53 @@ fun SettingsScreen(
         onAbout = onAbout
     )
 
-    pinFallbackReason?.let { reason ->
-        AlertDialog(
-            onDismissRequest = { pinFallbackReason = null },
-            title = { Text("添加桌面小部件") },
-            text = {
-                Text(
-                    "$reason\n\n" +
-                        "操作步骤：\n" +
-                        "1. 回到桌面，在空白处长按（或双指捏合进入编辑模式）；\n" +
-                        "2. 选择「小部件 / 卡片」→ 找到「时历」；\n" +
-                        "3. 选择 2×2、3×2、3×3、4×3 等任意尺寸添加；\n" +
-                        "4. 添加后长按已放置的小部件，拖动边角可自由拉大/缩小。\n\n" +
-                        "若仍无法添加，可在「手机管家 → 应用管理 → 时历 → 权限」中允许「创建桌面快捷方式」。"
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = { pinFallbackReason = null }) { Text("知道了") }
-            }
+    pinResult?.let { result ->
+        WidgetPinGuideDialog(
+            result = result,
+            onDismiss = { pinResult = null },
+            onOpenPermission = { WidgetPinHelper.openShortcutPermissionSettings(context) }
+        )
+    }
+}
+
+/** V2.5：小部件添加引导弹窗（权限直达 + 手动添加路径 + 6 档尺寸列表） */
+@Composable
+private fun WidgetPinGuideDialog(
+    result: PinResult,
+    onDismiss: () -> Unit,
+    onOpenPermission: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("添加桌面小部件") },
+        text = {
+            Text(
+                "${result.reason}\n\n" +
+                    "可用尺寸（桌面「小部件 → 时历」中任选）：\n" +
+                    "· 2×2（正方形）· 4×2（横向宽）· 2×4（竖向）\n" +
+                    "· 3×3（正方形）· 4×3（横向）· 4×4（大正方形）\n\n" +
+                    "手动添加：桌面双指捏合 → 小部件 → 搜索「时历」→ 选尺寸；" +
+                    "添加后拖动边角还能继续缩放。\n\n" +
+                    "若应用内始终无弹窗：在「手机管家 → 应用管理 → 时历 → 权限」中" +
+                    "允许「创建桌面快捷方式」后重试。"
+            )
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("知道了") } },
+        dismissButton = if (result.suggestPermission) {
+            { TextButton(onClick = { onOpenPermission(); onDismiss() }) { Text("开启快捷方式权限") } }
+        } else null
+    )
+}
+
+/** 设计期预览：添加小部件引导弹窗（HyperOS 权限引导态） */
+@Preview(name = "添加小部件引导弹窗", showBackground = true)
+@Composable
+private fun WidgetPinGuideDialogPreview() {
+    ShiLiTheme {
+        WidgetPinGuideDialog(
+            result = PinResult(false, "桌面未弹出确认框", suggestPermission = true),
+            onDismiss = {},
+            onOpenPermission = {}
         )
     }
 }
@@ -155,13 +184,13 @@ private fun SettingsBody(
         Text("桌面小部件", style = MaterialTheme.typography.titleMedium)
         SettingsEntry(
             title = "向桌面添加倒计时小部件",
-            subtitle = "点击请求系统确认框；若桌面拦截会显示长按添加指引（无需权限）",
+            subtitle = "点击打开小米小部件中心 / 系统确认框；附「创建桌面快捷方式」权限直达",
             onClick = onAddWidget
         )
         SettingsRowDivider()
         Text(
             "· 主题跟随上方「主题模式」实时变化（跟随系统 / 浅色 / 深色）。\n" +
-                "· 支持 2×2 / 3×2 / 4×2 / 2×3 / 3×3 / 4×3 / 4×4 等尺寸，放置后拖边角即可缩放。\n" +
+                "· 提供 2×2 / 4×2 / 2×4 / 3×3 / 4×3 / 4×4 共 6 档独立尺寸入口（横向/正方形/竖向齐全），放置后仍可拖边角缩放。\n" +
                 "· 自动刷新：系统每 30 分钟 + 每日零点 + App 内改动即时同步，无需常驻后台服务。\n" +
                 "· 手动刷新：点小部件右上角「↻」立即更新（国产 ROM 冻结后台时可用）。\n" +
                 "· 点小部件空白处打开倒计时首页；点某一条会定位并高亮该条目。",

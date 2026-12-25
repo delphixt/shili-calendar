@@ -55,15 +55,21 @@ val WIDGET_REFRESH_TICK = intPreferencesKey("widget_refresh_tick")
 /** 每日零点后 5 秒刷新，保证跨天时「剩余 N 天」立即减 1 */
 private const val DAILY_DELAY_SECONDS = 5L
 
-/** 立即请求重绘所有「时历」小部件：发标准 APPWIDGET_UPDATE，由 Glance 接收器异步绘制 */
+/**
+ * 立即请求重绘所有「时历」小部件：遍历 6 档尺寸的 Provider，
+ * 逐个发送标准 APPWIDGET_UPDATE，由 Glance 接收器异步绘制。
+ * V2.5：只刷 CountdownWidgetReceiver 会导致 4×2 / 2×4 等尺寸不更新。
+ */
 fun requestWidgetRefresh(context: Context) {
-    val ids = AppWidgetManager.getInstance(context)
-        .getAppWidgetIds(ComponentName(context, CountdownWidgetReceiver::class.java))
-    if (ids.isEmpty()) return
-    val update = Intent(context, CountdownWidgetReceiver::class.java)
-        .setAction(AppWidgetManager.ACTION_APPWIDGET_UPDATE)
-        .putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, ids)
-    context.sendBroadcast(update)
+    val manager = AppWidgetManager.getInstance(context)
+    WIDGET_RECEIVER_CLASSES.forEach { cls ->
+        val ids = manager.getAppWidgetIds(ComponentName(context, cls))
+        if (ids.isEmpty()) return@forEach
+        val update = Intent(context, cls)
+            .setAction(AppWidgetManager.ACTION_APPWIDGET_UPDATE)
+            .putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, ids)
+        context.sendBroadcast(update)
+    }
 }
 
 /**

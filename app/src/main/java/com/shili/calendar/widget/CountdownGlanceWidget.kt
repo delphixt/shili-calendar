@@ -15,7 +15,10 @@
  * V2.4 真机修复：
  *   · 主题/数据不同步：provideContent 内直接 collectAsState 订阅 Room/DataStore，
  *     并读取 Glance 状态 tick；会话存活期间改主题或点 ↻ 也会立即重组。
- *   · 底部空白过大：planFor 按实际可用高度精确计算行数，让条目尽量填满高度。
+ * V2.5 真机修复（需求4 底部空白）：
+ *   · SizeMode.Responsive 只按预设档位构造 RemoteViews，系统选「不超过实际尺寸的最大档」，
+ *     实际高度落在两档之间时必然留下大片空白。改为 SizeMode.Exact 让 LocalSize 拿到真实尺寸，
+ *     再用 defaultWeight() 让所有条目均匀撑满剩余高度，彻底消除底部留白。
  *
  * 教学注释：
  *   Android 桌面小部件不能直接用 Jetpack Compose 渲染，系统只认 RemoteViews。
@@ -84,24 +87,10 @@ import com.shili.calendar.data.settings.AppSettings
 import java.time.LocalDate
 
 /**
- * V2.3 需求2：响应式尺寸矩阵（横向 / 正方形 / 竖向都覆盖）。
- * Glance 的 SizeMode.Responsive 会根据桌面实际分配给小部件的 DpSize，
- * 从这组档位里选一个最合适的布局；每个档位对应一套 RemoteViews。
- *
- * 说明：Android 桌面格子宽高随机型/启动器不同（约 70~90dp/格），
- * 这里给出的是"实际可用区域"的近似区间，保证同一档位覆盖常见机型。
+ * V2.5：尺寸档位改为由 Android 系统 OPTION_APPWIDGET_SIZES 提供的实际尺寸决定
+ * （SizeMode.Exact），不再用硬编码档位集合，避免「真实高度落在两档之间 → 底部留白」。
+ * 多尺寸入口由 AndroidManifest 中 6 个同 label 的 appwidget-provider 提供。
  */
-private val WIDGET_SIZES = setOf(
-    DpSize(150.dp, 110.dp),   // 2×2 正方形（最小档）
-    DpSize(220.dp, 110.dp),   // 3×2 横向矮
-    DpSize(320.dp, 110.dp),   // 4×2 横向宽
-    DpSize(150.dp, 180.dp),   // 2×3 竖向
-    DpSize(150.dp, 260.dp),   // 2×4 竖向长
-    DpSize(220.dp, 180.dp),   // 3×3 正方形
-    DpSize(320.dp, 180.dp),   // 4×3 横向
-    DpSize(320.dp, 260.dp),   // 4×4 正方形大
-    DpSize(400.dp, 260.dp)    // 5×4 超大横向
-)
 
 /** 点击行时传入 MainActivity 的事件 ID 键 */
 private val EVENT_ID_KEY = ActionParameters.Key<Long>(EXTRA_EVENT_ID)
@@ -125,19 +114,20 @@ private data class WidgetLayoutPlan(
 private fun planFor(size: DpSize): WidgetLayoutPlan {
     val h = size.height
     val w = size.width
-    val showToday = h >= 165.dp && w >= 220.dp
-    val showDate = h >= 180.dp && w >= 220.dp
-    val padding = if (h < 140.dp) 6.dp else 10.dp
-    // V2.4 需求6：按可用高度反推可容纳行数，消除底部大片空白
-    val headerAndGap = 27.dp + if (showToday) 14.dp else 0.dp
-    val rowHeight = if (showDate) 36.dp else 23.dp
+    val showToday = h >= 170.dp && w >= 220.dp
+    val showDate = h >= 195.dp && w >= 220.dp
+    val padding = if (h < 140.dp) 6.dp else 9.dp
+    // 按真实可用高度反推行数；剩余高度由 defaultWeight() 均摊到每一行，不留底部空白
+    val headerAndGap = 24.dp + 3.dp + if (showToday) 14.dp else 0.dp
+    val rowHeight = if (showDate) 34.dp else 21.dp
     val usable = h - padding * 2 - headerAndGap
-    val maxRows = (usable / rowHeight).toInt().coerceIn(3, 8)
+    val maxRows = (usable / rowHeight).toInt().coerceIn(2, 9)
     return WidgetLayoutPlan(showToday, showDate, maxRows, padding)
 }
 
 class CountdownGlanceWidget : GlanceAppWidget() {
-    override val sizeMode: SizeMode = SizeMode.Responsive(WIDGET_SIZES)
+    // V2.5 需求4：Exact 让 LocalSize.current 等于真实尺寸，而不是 Responsive 的固定档位
+    override val sizeMode: SizeMode = SizeMode.Exact
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val app = context.applicationContext as? ShiLiApp
@@ -224,13 +214,24 @@ private fun CountdownWidgetContent(summary: WidgetSummary) {
         }
         GlanceSpacer(GlanceModifier.glanceHeight(3.dp))
         val rows = summary.rows.take(plan.maxRows)
-        if (rows.isEmpty()) {
-            GlanceText(
-                text = "暂无倒计时，打开 App 添加",
-                style = GlanceTextStyle(color = cp(palette.secondary), fontSize = 12.sp)
-            )
-        } else {
-            rows.forEach { row -> WidgetRow(row, palette, plan.showDate) }
+        // V2.5 需求4：把剩余高度交给可加权的条目容器，每行 defaultWeight() 均匀撑满，
+        // 实际高度与行数计算略有偏差时也不会在底部留下大片空白。
+        GlanceColumn(modifier = GlanceModifier.defaultWeight().glanceFillMaxWidth()) {
+            if (rows.isEmpty()) {
+                GlanceText(
+                    text = "暂无倒计时，打开 App 添加",
+                    style = GlanceTextStyle(color = cp(palette.secondary), fontSize = 12.sp)
+                )
+            } else {
+                rows.forEach { row ->
+                    WidgetRow(
+                        row = row,
+                        palette = palette,
+                        showDate = plan.showDate,
+                        rowModifier = GlanceModifier.defaultWeight()
+                    )
+                }
+            }
         }
     }
 }
@@ -240,7 +241,8 @@ private fun CountdownWidgetContent(summary: WidgetSummary) {
 private fun WidgetRow(
     row: WidgetCountdownRow,
     palette: WidgetPalette,
-    showDate: Boolean
+    showDate: Boolean,
+    rowModifier: GlanceModifier = GlanceModifier
 ) {
     val accent = runCatching { Color(android.graphics.Color.parseColor(row.colorHex)) }
         .getOrDefault(Color(0xFF4F8BFF))
@@ -252,7 +254,8 @@ private fun WidgetRow(
     GlanceRow(
         modifier = GlanceModifier
             .glanceFillMaxWidth()
-            .glancePadding(vertical = 2.dp)
+            .glancePadding(vertical = 1.dp)
+            .then(rowModifier)
             .clickable(clickAction),
         verticalAlignment = GlanceAlignment.CenterVertically
     ) {
@@ -306,7 +309,9 @@ private fun sampleWidgetSummary(darkTheme: Boolean) = WidgetSummary(
         WidgetCountdownRow(4, "演唱会", LocalDate.of(2027, 3, 20), 85, "还剩 85 天", "#6A1B9A", false),
         WidgetCountdownRow(5, "纪念日", LocalDate.of(2026, 12, 28), 3, "还剩 3 天", "#D32F2F", false),
         WidgetCountdownRow(6, "体检", LocalDate.of(2027, 1, 2), 8, "还剩 8 天", "#0288D1", false),
-        WidgetCountdownRow(7, "年假", LocalDate.of(2027, 2, 1), 38, "还剩 38 天", "#00897B", false)
+        WidgetCountdownRow(7, "年假", LocalDate.of(2027, 2, 1), 38, "还剩 38 天", "#00897B", false),
+        WidgetCountdownRow(8, "考试", LocalDate.of(2027, 4, 12), 108, "还剩 108 天", "#D32F2F", false),
+        WidgetCountdownRow(9, "旅行", LocalDate.of(2027, 5, 1), 127, "还剩 127 天", "#1565C0", false)
     ),
     hiddenExpired = false,
     darkTheme = darkTheme
@@ -347,37 +352,39 @@ private fun WidgetPreviewFrame(widthDp: Int, heightDp: Int, darkTheme: Boolean) 
             Text(sample.todayText, color = palette.today, fontSize = 11.sp, maxLines = 1)
         }
         Spacer(Modifier.height(3.dp))
-        sample.rows.take(plan.maxRows).forEach { row ->
-            val accent = runCatching { Color(android.graphics.Color.parseColor(row.colorHex)) }
-                .getOrDefault(Color(0xFF4F8BFF))
-                .let { if (row.expired) it.copy(alpha = 0.45f) else it }
-            Row(
-                Modifier.fillMaxWidth().padding(vertical = 2.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    row.title,
-                    color = palette.title,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.weight(1f),
-                    maxLines = 1
-                )
-                Column(horizontalAlignment = Alignment.End) {
+        Column(Modifier.weight(1f).fillMaxWidth()) {
+            sample.rows.take(plan.maxRows).forEach { row ->
+                val accent = runCatching { Color(android.graphics.Color.parseColor(row.colorHex)) }
+                    .getOrDefault(Color(0xFF4F8BFF))
+                    .let { if (row.expired) it.copy(alpha = 0.45f) else it }
+                Row(
+                    Modifier.fillMaxWidth().weight(1f).padding(vertical = 1.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     Text(
-                        row.remainingText,
-                        color = accent,
-                        fontSize = 13.sp,
+                        row.title,
+                        color = palette.title,
+                        fontSize = 14.sp,
                         fontWeight = FontWeight.Bold,
+                        modifier = Modifier.weight(1f),
                         maxLines = 1
                     )
-                    if (plan.showDate) {
+                    Column(horizontalAlignment = Alignment.End) {
                         Text(
-                            row.resolvedDate.toString(),
-                            color = palette.secondary,
-                            fontSize = 10.sp,
+                            row.remainingText,
+                            color = accent,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold,
                             maxLines = 1
                         )
+                        if (plan.showDate) {
+                            Text(
+                                row.resolvedDate.toString(),
+                                color = palette.secondary,
+                                fontSize = 10.sp,
+                                maxLines = 1
+                            )
+                        }
                     }
                 }
             }
