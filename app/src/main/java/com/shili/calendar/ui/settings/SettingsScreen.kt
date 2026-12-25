@@ -43,7 +43,7 @@ fun SettingsScreen(
     val vm: SettingsViewModel = viewModel(factory = vmFactory())
     val settings by vm.settings.collectAsState()
     val context = LocalContext.current
-    // V2.5：每次点「添加」都弹出明确的引导框，含小米特殊权限直达按钮 + 6 档尺寸说明
+    // V2.6：每次点「添加」都弹出明确的引导框，含「安卓原生小部件」入口路径与权限直达按钮
     var pinResult by remember { mutableStateOf<PinResult?>(null) }
 
     SettingsBody(
@@ -73,7 +73,7 @@ fun SettingsScreen(
     }
 }
 
-/** V2.5：小部件添加引导弹窗（权限直达 + 手动添加路径 + 6 档尺寸列表） */
+/** V2.6：小部件添加引导弹窗（原生入口路径 + 6 档尺寸名称 + 权限直达） */
 @Composable
 private fun WidgetPinGuideDialog(
     result: PinResult,
@@ -86,11 +86,11 @@ private fun WidgetPinGuideDialog(
         text = {
             Text(
                 "${result.reason}\n\n" +
-                    "可用尺寸（桌面「小部件 → 时历」中任选）：\n" +
-                    "· 2×2（正方形）· 4×2（横向宽）· 2×4（竖向）\n" +
-                    "· 3×3（正方形）· 4×3（横向）· 4×4（大正方形）\n\n" +
-                    "手动添加：桌面双指捏合 → 小部件 → 搜索「时历」→ 选尺寸；" +
-                    "添加后拖动边角还能继续缩放。\n\n" +
+                    "手动添加（小米 / Redmi）：桌面双指捏合 → 小部件 → 右上角搜索「时历」" +
+                    "→ 应用列表底部「安卓原生小部件」→ 选尺寸添加；添加后拖动边角还能继续缩放。\n\n" +
+                    "可用尺寸（原生小部件列表里按名称区分）：\n" +
+                    "· 倒计时 2×2 · 倒计时 4×2 · 倒计时 2×4\n" +
+                    "· 倒计时 3×3 · 倒计时 4×3 · 倒计时 4×4\n\n" +
                     "若应用内始终无弹窗：在「手机管家 → 应用管理 → 时历 → 权限」中" +
                     "允许「创建桌面快捷方式」后重试。"
             )

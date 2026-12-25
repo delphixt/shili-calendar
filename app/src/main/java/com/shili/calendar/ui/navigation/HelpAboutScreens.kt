@@ -88,7 +88,7 @@ fun AboutScreen(onBack: () -> Unit) {
     }) { pad ->
         Column(Modifier.padding(pad).padding(16.dp).verticalScroll(rememberScrollState())) {
             Text("时历 · ShiLi Calendar", style = MaterialTheme.typography.headlineMedium)
-            Text("版本 2.5.0（小部件 6 档尺寸/小米详情页与权限直达/消除底部空白、三特效还原）",
+            Text("版本 2.6.0（小部件回归安卓原生 6 档尺寸/修复适配中提示与桌面找不到、权限直达）",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
             Spacer(Modifier.height(16.dp))

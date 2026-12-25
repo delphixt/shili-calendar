@@ -1,24 +1,35 @@
 /*
- * WidgetPinHelper.kt —— 从 App 内请求添加小部件（V2.5：按小米官方文档修复无弹窗）
+ * WidgetPinHelper.kt —— 从 App 内请求把「时历倒计时」小部件添加到桌面（V2.6：回归标准原生路线）
  * ============================================================================
- * V2.3 / V2.4 真机问题：
- *   REDMI / HyperOS 点「向桌面添加倒计时小部件」既无系统弹窗，也未添加成功。
+ * V2.5 真机回归（两项致命问题）：
+ *   1) 设置页点「向桌面添加小部件」弹「正在努力适配中，请耐心等待」；
+ *   2) 桌面小部件中心里完全搜索不到「时历」，无法添加任何尺寸。
  *
- * 根因（依据小米澎湃OS开发者平台《小部件技术规范与系统能力说明》）：
- *   1) 小米「小部件详情页」要求 receiver 声明 <meta-data android:name="miuiWidget"
- *      android:value="true"/>；V2.3/V2.4 未声明，所以 addType=appWidgetDetail 被忽略。
- *   2) 小米官方示例调用 requestPinAppWidget(provider, extras, null) —— successCallback
- *      必须为 null；V2.4 传了自定义 PendingIntent，触发 AOSP 分支而非详情页分支。
- *   3) 在 Redmi 上，AOSP 的一键添加受「创建桌面快捷方式」特殊权限（MIUI AppOps 10017）
- *      约束；未开启时会静默失败或跳过确认弹窗。
- *   4) 同功能多尺寸需要用相同 android:label 的多个 receiver 在小部件中心聚合展示。
+ * 根因（小米官方《小部件适配常见问题 Q&A》与《提交审核与上传操作指南》原文）：
+ *   - <meta-data android:name="miuiWidget" android:value="true"/> 是「小米小部件」
+ *     专有标识，只有已在小米小部件开放平台审核上架的小部件才应声明；
+ *   - 官方明确：「小部件中心展示的都是已通过审核正式上线的小部件」，
+ *     且「小米小部件展示在小部件中心以后，安卓原生组件池里就不会显示这个小部件」；
+ *   - 因此本地安装的 App 一旦声明 miuiWidget=true，会被系统导向需要联网拉取
+ *     上线配置的小部件详情页（表现为「正在努力适配中」），同时在原生组件池里被隐藏，
+ *     于是从桌面完全找不到本 App；
+ *   - V2.5 的 addType=appWidgetDetail + successCallback=null 正是这条「已上架详情页」路径。
+ *
+ * V2.6 修复：
+ *   1) Manifest 全部 6 个 receiver 移除 miuiWidget 与 miui.appwidget.action.APPWIDGET_UPDATE，
+ *      回归标准 Android 原生 AppWidget；原生入口为
+ *      「桌面双指捏合 → 小部件 → 右上角搜索 → 应用列表底部『安卓原生小部件』→ 时历」。
+ *   2) App 内添加改为标准 AOSP requestPinAppWidget(provider, null, callback)，
+ *      由桌面弹出确认框，成功后回调刷新全部尺寸。
+ *   3) 保留 HyperOS「创建桌面快捷方式」AppOps(10017) 检测与权限直达按钮：
+ *      部分 Redmi / HyperOS 上未开启该权限时，桌面会静默拒绝 Pin 请求。
  *
  * 权限结论：
- *   不需要任何运行时权限，也不申请系统签名级 BIND_APPWIDGET；
- *   「创建桌面快捷方式」由用户在系统特殊权限页手动开启，App 提供直达按钮。
+ *   应用内添加不需要申请任何运行时权限，也不使用系统签名级 BIND_APPWIDGET；
+ *   「创建桌面快捷方式」为系统特殊权限，由用户在系统设置中手动开启。
  *
  * 教学注释：
- *   requestPinAppWidget 只负责向桌面发起请求，最终放置由桌面/小部件中心完成；
+ *   requestPinAppWidget 只负责向桌面发起请求，最终放置由桌面完成；
  *   successCallback 仅在用户确认添加成功后触发，失败时系统不会回调。
  * ============================================================================
  */
@@ -40,11 +51,8 @@ import com.shili.calendar.R
 /** 用户确认添加成功后，系统回调本 Receiver（仅用于提示 + 立即刷新一次） */
 const val ACTION_PIN_SUCCESS = "com.shili.calendar.widget.PIN_SUCCESS"
 
-/** 小米桌面「创建桌面快捷方式」AppOps 操作码（社区与 MIUI 权限检测器实测值） */
+/** 小米「创建桌面快捷方式」AppOps 操作码（社区与 MIUI 权限检测器实测值） */
 private const val MIUI_OP_CREATE_SHORTCUT = 10017
-
-/** 小米小部件系统能力查询 URI */
-private const val MIUI_WIDGET_CAPABILITY_URI = "content://com.miui.personalassistant.widget.external"
 
 /** 小部件添加请求结果：用于 App 内给出准确的引导文案 */
 data class PinResult(
@@ -72,15 +80,6 @@ object WidgetPinHelper {
             manufacturer.equals("redmi", ignoreCase = true) ||
             miuiVersion.isNotBlank()
     }
-
-    /** 是否支持小米「小部件详情页」（官方 ContentProvider 查询，需在工作线程调用） */
-    fun isMiuiWidgetDetailPageSupported(context: Context): Boolean = runCatching {
-        val bundle = context.contentResolver.call(
-            Uri.parse(MIUI_WIDGET_CAPABILITY_URI),
-            "isMiuiWidgetDetailPageSupported", null, null
-        )
-        bundle?.getBoolean("isMiuiWidgetDetailPageSupported") == true
-    }.getOrDefault(false)
 
     /** 小米「创建桌面快捷方式」是否已授权；非小米设备返回 true */
     fun hasHomeShortcutPermission(context: Context): Boolean {
@@ -119,15 +118,14 @@ object WidgetPinHelper {
 
     /**
      * 向桌面请求添加小部件；返回 [PinResult] 描述请求是否被桌面接受。
-     * 小米路径：先按官方文档带 addType=appWidgetDetail + successCallback=null 打开小部件详情页；
-     * 标准路径：requestPinAppWidget(provider, null, callback)。
+     * 标准 AOSP 路径：requestPinAppWidget(provider, null, callback)，无 MIUI 专有 extras。
      */
     fun requestPin(context: Context): PinResult {
         val permissionOk = hasHomeShortcutPermission(context)
         if (!isSupported(context)) {
             return PinResult(
                 false,
-                "当前桌面不支持应用内一键添加，请在桌面双指捏合 → 小部件 → 时历选择尺寸",
+                "当前桌面不支持应用内一键添加，请在桌面双指捏合 → 小部件 → 安卓原生小部件 → 时历选择尺寸",
                 suggestPermission = !permissionOk
             )
         }
@@ -140,31 +138,20 @@ object WidgetPinHelper {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         val accepted = runCatching {
-            // 小米官方规范：详情页调用必须传 successCallback = null，且 provider 已声明 miuiWidget=true
-            if (isXiaomi() && isMiuiWidgetDetailPageSupported(context)) {
-                val xiaomiExtras = android.os.Bundle().apply {
-                    putString("addType", "appWidgetDetail")
-                    putString("widgetName", "${context.packageName}/${provider.className}")
-                }
-                manager.requestPinAppWidget(provider, xiaomiExtras, null)
-            } else {
-                manager.requestPinAppWidget(provider, null, callback)
-            }
+            manager.requestPinAppWidget(provider, null, callback)
         }.getOrDefault(false)
 
         return if (accepted) {
             PinResult(
                 true,
-                if (isXiaomi() && !permissionOk)
-                    "已向小部件中心发起请求；若无弹窗，请先开启「创建桌面快捷方式」权限"
-                else
-                    "已向桌面发起添加，请在系统弹窗或小部件中心确认",
+                "已向桌面发起添加请求，请在系统弹窗中确认",
                 suggestPermission = !permissionOk
             )
         } else {
             PinResult(
                 false,
-                "桌面未弹出确认框，请开启「创建桌面快捷方式」权限，或在桌面双指捏合 → 小部件 → 时历添加",
+                "桌面未弹出确认框，请在桌面双指捏合 → 小部件 → 右上角搜索 → 底部「安卓原生小部件」→ 时历添加" +
+                    (if (!permissionOk) "；也可先开启「创建桌面快捷方式」权限后重试" else ""),
                 suggestPermission = !permissionOk
             )
         }

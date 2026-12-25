@@ -1,18 +1,24 @@
 /*
- * CountdownWidgetReceiver.kt —— 桌面小部件广播接收器族（V2.5：多尺寸 Provider + 小米聚合）
+ * CountdownWidgetReceiver.kt —— 桌面小部件广播接收器族（V2.6：标准 Android 原生 AppWidget）
  * ============================================================================
  * 为什么需要 6 个 Receiver 类？
  *   Android 桌面「添加小部件」时，每个 AppWidgetProvider（receiver + provider XML）
  *   在启动器选择器里占一个独立条目。单个 receiver 只能通过拉伸改尺寸，
  *   无法在添加时直接给出「2×2 / 4×2 / 2×4 / 3×3 / 4×3 / 4×4」多种选择。
- *   小米官方《小部件技术规范》4.2 明确：Manifest 中 label 相同的多个 receiver
- *   会被识别为「同功能不同尺寸」，在小部件详情页聚合展示，用户可任选尺寸添加。
+ *   V2.6 为 6 个 receiver 分别配置带尺寸的 label（「倒计时 2×2」等），
+ *   在小米「安卓原生小部件」入口与其他品牌桌面中都能一眼分辨、直接选用。
+ *
+ * 为什么移除 V2.5 的 miuiWidget 标识与小米详情页路径？
+ *   小米官方 Q&A 明确：「小米小部件展示在小部件中心以后，安卓原生组件池里就不会
+ *   显示这个小部件」，且小部件中心只展示已通过审核正式上线的组件。未上架的本地
+ *   App 声明 miuiWidget=true 后，桌面会去联网加载不存在的小部件配置（提示
+ *   「正在努力适配中」），同时从原生组件池消失，导致完全无法添加。
+ *   因此回归标准 Android 原生路线，不声明任何 MIUI 专有标识或 action。
  *
  * 教学注释：
  *   - 6 个 receiver 共享同一个 CountdownGlanceWidget 实例类，布局/数据/刷新逻辑完全一致，
  *     只在 AndroidManifest 指向的 provider XML 上声明不同的默认单元格尺寸。
  *   - 保留原始 CountdownWidgetReceiver 类名，确保 V2.2~V2.4 已放到桌面的实例不失效。
- *   - miui.appwidget.action.APPWIDGET_UPDATE 是小米曝光刷新广播，收到后同样触发重绘。
  * ============================================================================
  */
 package com.shili.calendar.widget
@@ -39,17 +45,12 @@ abstract class BaseCountdownWidgetReceiver : GlanceAppWidgetReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
         super.onReceive(context, intent)
-        // 自定义零点刷新广播 + 小米曝光刷新广播 → 统一走标准 APPWIDGET_UPDATE 刷新全部尺寸
-        if (intent.action == ACTION_WIDGET_REFRESH ||
-            intent.action == MIUI_APPWIDGET_UPDATE
-        ) {
+        // 自定义零点刷新广播 → 统一走标准 APPWIDGET_UPDATE 刷新全部尺寸
+        if (intent.action == ACTION_WIDGET_REFRESH) {
             requestWidgetRefresh(context)
         }
     }
 }
-
-/** 小米 / HyperOS 曝光刷新 Action（见小米小部件技术规范 2.2） */
-const val MIUI_APPWIDGET_UPDATE = "miui.appwidget.action.APPWIDGET_UPDATE"
 
 /** 2×2 正方形（原始组件名，兼容旧桌面实例） */
 class CountdownWidgetReceiver : BaseCountdownWidgetReceiver()
