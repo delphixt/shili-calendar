@@ -12,7 +12,6 @@
  */
 package com.shili.calendar.ui.settings
 
-import android.widget.Toast
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -53,11 +52,12 @@ fun SettingsScreen(
         onDefaultSort = { vm.setDefaultSort(it) },
         onShowExpired = { vm.setShowExpired(it) },
         onAddWidget = {
-            val result = WidgetPinHelper.requestPin(context)
-            pinResult = result
-            if (result.accepted) {
-                Toast.makeText(context, result.reason, Toast.LENGTH_SHORT).show()
-            }
+            // V2.7 对齐 FadCam：延迟 300ms 再发系统请求，避免界面切换与系统确认框抢焦点。
+            // 仅当桌面拒绝时才弹出 App 内引导框；成功时让系统确认框独占显示。
+            android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+                val result = WidgetPinHelper.requestPin(context)
+                if (!result.accepted) pinResult = result
+            }, 300L)
         },
         onRefreshWidget = { requestWidgetRefresh(context) },
         onHelp = onHelp,
@@ -73,7 +73,7 @@ fun SettingsScreen(
     }
 }
 
-/** V2.6：小部件添加引导弹窗（原生入口路径 + 6 档尺寸名称 + 权限直达） */
+/** V2.7：小部件添加引导弹窗（原生入口路径 + 2×2/3×2 尺寸名称 + 权限直达） */
 @Composable
 private fun WidgetPinGuideDialog(
     result: PinResult,
@@ -87,10 +87,9 @@ private fun WidgetPinGuideDialog(
             Text(
                 "${result.reason}\n\n" +
                     "手动添加（小米 / Redmi）：桌面双指捏合 → 小部件 → 右上角搜索「时历」" +
-                    "→ 应用列表底部「安卓原生小部件」→ 选尺寸添加；添加后拖动边角还能继续缩放。\n\n" +
-                    "可用尺寸（原生小部件列表里按名称区分）：\n" +
-                    "· 倒计时 2×2 · 倒计时 4×2 · 倒计时 2×4\n" +
-                    "· 倒计时 3×3 · 倒计时 4×3 · 倒计时 4×4\n\n" +
+                    "→ 应用列表底部「安卓原生小部件」→ 选尺寸添加。\n\n" +
+                    "可用尺寸（仅两种）：\n" +
+                    "· 倒计时 2×2（正方形）· 倒计时 3×2（横向）\n\n" +
                     "若应用内始终无弹窗：在「手机管家 → 应用管理 → 时历 → 权限」中" +
                     "允许「创建桌面快捷方式」后重试。"
             )
@@ -184,13 +183,13 @@ private fun SettingsBody(
         Text("桌面小部件", style = MaterialTheme.typography.titleMedium)
         SettingsEntry(
             title = "向桌面添加倒计时小部件",
-            subtitle = "点击打开小米小部件中心 / 系统确认框；附「创建桌面快捷方式」权限直达",
+            subtitle = "点击弹出桌面系统确认框；附「创建桌面快捷方式」权限直达",
             onClick = onAddWidget
         )
         SettingsRowDivider()
         Text(
             "· 主题跟随上方「主题模式」实时变化（跟随系统 / 浅色 / 深色）。\n" +
-                "· 提供 2×2 / 4×2 / 2×4 / 3×3 / 4×3 / 4×4 共 6 档独立尺寸入口（横向/正方形/竖向齐全），放置后仍可拖边角缩放。\n" +
+                "· 仅提供「倒计时 2×2」与「倒计时 3×2」两种固定尺寸，不提供其他尺寸。\n" +
                 "· 自动刷新：系统每 30 分钟 + 每日零点 + App 内改动即时同步，无需常驻后台服务。\n" +
                 "· 手动刷新：点小部件右上角「↻」立即更新（国产 ROM 冻结后台时可用）。\n" +
                 "· 点小部件空白处打开倒计时首页；点某一条会定位并高亮该条目。",

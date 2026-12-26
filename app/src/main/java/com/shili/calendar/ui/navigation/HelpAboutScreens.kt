@@ -48,8 +48,8 @@ fun HelpScreen(onBack: () -> Unit) {
                 "真全屏覆盖刘海、状态栏和导航栏；从屏幕边缘滑入可临时显示系统栏。"
             ))
             HelpSection("桌面小部件", listOf(
-                "添加：设置页点「向桌面添加倒计时小部件」，小米/HyperOS 会按官方规范打开小部件详情页；若无弹窗，请在弹窗内直达开启「创建桌面快捷方式」权限后重试，或桌面双指捏合 → 小部件 → 时历手动添加。无需 BIND_APPWIDGET 等系统权限。",
-                "尺寸：提供 2×2、4×2、2×4、3×3、4×3、4×4 共 6 档独立入口（横向 / 正方形 / 竖向齐全），放置后拖动边角还能继续缩放；尺寸越大显示条目越多。",
+                "添加：设置页点「向桌面添加倒计时小部件」，由桌面弹出系统确认框；若无弹窗，请在弹窗内直达开启「创建桌面快捷方式」权限后重试，或桌面双指捏合 → 小部件 → 右上角搜索「时历」→ 底部「安卓原生小部件」手动添加。无需 BIND_APPWIDGET 等系统权限。",
+                "尺寸：仅提供「倒计时 2×2」与「倒计时 3×2」两种固定尺寸，不再提供其他尺寸；3×2 显示条目略多。",
                 "主题：跟随设置页「主题模式」变化（跟随系统 / 浅色 / 深色）。",
                 "刷新（无需常驻后台）：系统每 30 分钟自动刷新 + 每日零点刷新 + App 内增删改或改主题即时同步；"
                     + "若国产 ROM 冻结后台，点小部件右上角「↻」手动刷新，或在设置页点「立即刷新已添加的小部件」。",
@@ -88,7 +88,7 @@ fun AboutScreen(onBack: () -> Unit) {
     }) { pad ->
         Column(Modifier.padding(pad).padding(16.dp).verticalScroll(rememberScrollState())) {
             Text("时历 · ShiLi Calendar", style = MaterialTheme.typography.headlineMedium)
-            Text("版本 2.6.0（小部件回归安卓原生 6 档尺寸/修复适配中提示与桌面找不到、权限直达）",
+            Text("版本 2.7.0（修复应用内添加确认框、小部件收敛为 2×2 与 3×2）",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
             Spacer(Modifier.height(16.dp))

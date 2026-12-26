@@ -59,21 +59,21 @@
 
 | 想改什么 | 改哪里 |
 |---|---|
-| 位置/初始尺寸（6 档独立入口） | `AndroidManifest.xml` 中 6 个独立 label（「倒计时 2×2」等）的标准原生 receiver，各自指向 `res/xml/countdown_widget_*.xml`（2×2、4×2、2×4、3×3、4×3、4×4）；`targetCellWidth/Height` 控默认格数、`minResize*/maxResize*` 控可拉伸范围、`previewLayout=@layout/widget_preview` 控选择器预览。V2.6 起不声明 `miuiWidget`（详见 `docs/28`） |
+| 位置/初始尺寸（仅 2×2、3×2 两档） | `AndroidManifest.xml` 中 2 个独立 label（「倒计时 2×2」「倒计时 3×2」）的标准原生 receiver，分别指向 `res/xml/countdown_widget_info.xml` 与 `countdown_widget_3x2.xml`；`targetCellWidth/Height` 控默认格数、`resizeMode="none"` 禁止拉伸为其他尺寸、`previewLayout=@layout/widget_preview` + `previewImage=@drawable/widget_preview` 控选择器预览。V2.6 起不声明 `miuiWidget`（详见 `docs/28`、`docs/29`） |
 | 各尺寸显示几条 / 底部空白 | `widget/CountdownGlanceWidget.kt` `SizeMode.Exact`（真实尺寸）+ `planFor(DpSize)` 按真实高度反推 2~9 条 + 条目容器/每行 `defaultWeight()` 均匀撑满高度；详见 `docs/27` |
 | 字号/颜色/间距 | `CountdownWidgetContent` 与 `WidgetRow` 的 `GlanceTextStyle`、`padding`、`background`；配色在 `WidgetCountdownData.kt` `WidgetPalette.DARK/LIGHT`；同步改 `WidgetPreviewFrame` 让预览一致 |
-| 刷新（自动 + 手动） | 全部 6 档 XML 的 `updatePeriodMillis=1800000`；`widget/WidgetRefreshAlarm.kt` `requestWidgetRefresh()` 遍历 6 个 Provider、`forceUpdateAllWidgets()` / `RefreshWidgetActionCallback` / `WIDGET_REFRESH_TICK`；手动刷新按钮在 `CountdownWidgetContent` 右上角 ↻ |
+| 刷新（自动 + 手动） | 两档 XML 的 `updatePeriodMillis=1800000`；`widget/WidgetRefreshAlarm.kt` `requestWidgetRefresh()` 遍历 2 个 Provider、`forceUpdateAllWidgets()` / `RefreshWidgetActionCallback` / `WIDGET_REFRESH_TICK`；手动刷新按钮在 `CountdownWidgetContent` 右上角 ↻ |
 | 显示内容（按天） | `widget/WidgetCountdownData.kt` `formatDayRemaining()`（V2.3 去掉时分秒） |
 | 点击跳转目标 | `CountdownGlanceWidget.kt` 根节点 `openCountdown`（点空白直达倒计时首页）与 `WidgetRow.clickAction`（带 `EXTRA_EVENT_ID`）；`CountdownScreen.kt` `CountdownRoute` 滚动并高亮对应条目 |
-| 添加小部件 | `ui/settings/SettingsScreen.kt`「向桌面添加倒计时小部件」→ `widget/WidgetPinHelper.kt`（V2.6：标准 `requestPinAppWidget(provider, null, callback)` + HyperOS AppOps 10017 权限检测与直达、`WidgetPinGuideDialog` 引导；小米手动路径为「桌面双指捏合 → 小部件 → 右上角搜索 → 底部『安卓原生小部件』→ 时历」） |
+| 添加小部件 | `ui/settings/SettingsScreen.kt`「向桌面添加倒计时小部件」→ `widget/WidgetPinHelper.kt`（V2.7：对齐 FadCam 的 `requestPinAppWidget(provider, null, Activity PendingIntent)` + 延迟 300ms + HyperOS AppOps 10017 权限检测与直达；仅失败时弹 `WidgetPinGuideDialog`；小米手动路径为「桌面双指捏合 → 小部件 → 右上角搜索 → 底部『安卓原生小部件』→ 时历」） |
 | 数据来源与主题 | `widget/CountdownGlanceWidget.kt` `provideContent` 内 `collectAsState` 订阅 `settingsDataStore.settings` 与 `eventRepository.allEvents()`，经 `WidgetCountdownData.kt` `buildWidgetSummary()` 派生（V2.4 主题实时同步） |
 
 ### 小部件设计期预览说明
 Android 桌面小部件运行时由系统 `RemoteViews` 渲染，不能直接把 `@Composable` 画到桌面上；
-因此 `widget/CountdownGlanceWidget.kt` 内提供了 **8 个标准 Compose `@Preview`**（`WidgetPreviewFrame`），
+因此 `widget/CountdownGlanceWidget.kt` 内提供了 **4 个标准 Compose `@Preview`**（`WidgetPreviewFrame`，覆盖 2×2 深/浅与 3×2 深/浅），
 另有 `ui/settings/SettingsScreen.kt` 的「添加小部件引导弹窗」预览，在 Android Studio 的 Design/Split 视图中直接可见。
 如需在真实桌面验证，可在设置页点「向桌面添加倒计时小部件」打开系统确认框，
-或桌面双指捏合 → 小部件 → 右上角搜索「时历」→ 底部「安卓原生小部件」→ 任选 6 档尺寸；
+或桌面双指捏合 → 小部件 → 右上角搜索「时历」→ 底部「安卓原生小部件」→ 选 2×2 或 3×2；
 右上角 ↻ 可随时手动刷新，自动刷新机制见 `docs/25` 与 `docs/27`。
 
 ---

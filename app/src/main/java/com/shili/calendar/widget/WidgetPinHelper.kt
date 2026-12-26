@@ -1,36 +1,28 @@
 /*
- * WidgetPinHelper.kt —— 从 App 内请求把「时历倒计时」小部件添加到桌面（V2.6：回归标准原生路线）
+ * WidgetPinHelper.kt —— 从 App 内请求把「时历倒计时」小部件添加到桌面（V2.7：对齐可正常弹窗的参考实现）
  * ============================================================================
- * V2.5 真机回归（两项致命问题）：
- *   1) 设置页点「向桌面添加小部件」弹「正在努力适配中，请耐心等待」；
- *   2) 桌面小部件中心里完全搜索不到「时历」，无法添加任何尺寸。
+ * V2.6 真机问题：设置页点「向桌面添加倒计时小部件」仍无系统确认框。
+ * 参考项目 anonfaded/FadCam 的 ShortcutsSettingsFragment.requestPinClockWidget()
+ * 在同类国产 ROM 上可正常弹出系统确认框，逐项核对后确认三处关键差异：
  *
- * 根因（小米官方《小部件适配常见问题 Q&A》与《提交审核与上传操作指南》原文）：
- *   - <meta-data android:name="miuiWidget" android:value="true"/> 是「小米小部件」
- *     专有标识，只有已在小米小部件开放平台审核上架的小部件才应声明；
- *   - 官方明确：「小部件中心展示的都是已通过审核正式上线的小部件」，
- *     且「小米小部件展示在小部件中心以后，安卓原生组件池里就不会显示这个小部件」；
- *   - 因此本地安装的 App 一旦声明 miuiWidget=true，会被系统导向需要联网拉取
- *     上线配置的小部件详情页（表现为「正在努力适配中」），同时在原生组件池里被隐藏，
- *     于是从桌面完全找不到本 App；
- *   - V2.5 的 addType=appWidgetDetail + successCallback=null 正是这条「已上架详情页」路径。
- *
- * V2.6 修复：
- *   1) Manifest 全部 6 个 receiver 移除 miuiWidget 与 miui.appwidget.action.APPWIDGET_UPDATE，
- *      回归标准 Android 原生 AppWidget；原生入口为
- *      「桌面双指捏合 → 小部件 → 右上角搜索 → 应用列表底部『安卓原生小部件』→ 时历」。
- *   2) App 内添加改为标准 AOSP requestPinAppWidget(provider, null, callback)，
- *      由桌面弹出确认框，成功后回调刷新全部尺寸。
- *   3) 保留 HyperOS「创建桌面快捷方式」AppOps(10017) 检测与权限直达按钮：
- *      部分 Redmi / HyperOS 上未开启该权限时，桌面会静默拒绝 Pin 请求。
+ *   1) 成功回调 PendingIntent 类型：
+ *      FadCam 用 PendingIntent.getActivity(..., MainActivity, FLAG_IMMUTABLE)；
+ *      我们 V2.6 用 getBroadcast(..., WidgetPinSuccessReceiver, ...)。
+ *      标准 AOSP 虽允许任意 PendingIntent，但部分桌面只接受 Activity 类型回调，
+ *      Broadcast 类型会被静默拒绝，导致连确认框都不弹。
+ *   2) extras 必须为 null：FadCam 传 null，我们 V2.6 也是 null（保持一致）。
+ *   3) 调用时机：FadCam 在界面弹层关闭后 postDelayed(300ms) 再发请求，
+ *      避免本 App 的弹窗/状态切换与系统确认框抢焦点。V2.7 设置页同步采用。
+ *   4) provider 资源：FadCam 同时提供 previewLayout 与 previewImage，
+ *      V2.7 为两档 provider 补充 previewImage。
  *
  * 权限结论：
  *   应用内添加不需要申请任何运行时权限，也不使用系统签名级 BIND_APPWIDGET；
- *   「创建桌面快捷方式」为系统特殊权限，由用户在系统设置中手动开启。
+ *   HyperOS「创建桌面快捷方式」为系统特殊权限，由用户在系统设置中手动开启。
  *
  * 教学注释：
  *   requestPinAppWidget 只负责向桌面发起请求，最终放置由桌面完成；
- *   successCallback 仅在用户确认添加成功后触发，失败时系统不会回调。
+ *   successCallback 在用户确认添加成功后才触发，这里打开 MainActivity 并给出提示。
  * ============================================================================
  */
 package com.shili.calendar.widget
@@ -46,10 +38,10 @@ import android.os.Build
 import android.os.Process
 import android.provider.Settings
 import android.widget.Toast
-import com.shili.calendar.R
+import com.shili.calendar.MainActivity
 
-/** 用户确认添加成功后，系统回调本 Receiver（仅用于提示 + 立即刷新一次） */
-const val ACTION_PIN_SUCCESS = "com.shili.calendar.widget.PIN_SUCCESS"
+/** Pin 成功后打开 MainActivity 时携带的标记（用于 Toast 提示 + 立即刷新） */
+const val EXTRA_WIDGET_PIN_SUCCESS = "com.shili.calendar.widget.PIN_SUCCESS"
 
 /** 小米「创建桌面快捷方式」AppOps 操作码（社区与 MIUI 权限检测器实测值） */
 private const val MIUI_OP_CREATE_SHORTCUT = 10017
@@ -118,7 +110,7 @@ object WidgetPinHelper {
 
     /**
      * 向桌面请求添加小部件；返回 [PinResult] 描述请求是否被桌面接受。
-     * 标准 AOSP 路径：requestPinAppWidget(provider, null, callback)，无 MIUI 专有 extras。
+     * 与 FadCam 正常实现保持一致：Activity 类型 successCallback + extras=null。
      */
     fun requestPin(context: Context): PinResult {
         val permissionOk = hasHomeShortcutPermission(context)
@@ -131,14 +123,16 @@ object WidgetPinHelper {
         }
         val manager = AppWidgetManager.getInstance(context)
         val provider = ComponentName(context, CountdownWidgetReceiver::class.java)
-        val callback = PendingIntent.getBroadcast(
+        val success = PendingIntent.getActivity(
             context,
             0,
-            Intent(context, WidgetPinSuccessReceiver::class.java).setAction(ACTION_PIN_SUCCESS),
+            Intent(context, MainActivity::class.java)
+                .putExtra(EXTRA_WIDGET_PIN_SUCCESS, true)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         val accepted = runCatching {
-            manager.requestPinAppWidget(provider, null, callback)
+            manager.requestPinAppWidget(provider, null, success)
         }.getOrDefault(false)
 
         return if (accepted) {
@@ -155,14 +149,5 @@ object WidgetPinHelper {
                 suggestPermission = !permissionOk
             )
         }
-    }
-}
-
-/** 添加成功回调：提示用户并立即刷新全部尺寸，保证刚放上桌面就有真实数据 */
-class WidgetPinSuccessReceiver : android.content.BroadcastReceiver() {
-    override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action != ACTION_PIN_SUCCESS) return
-        Toast.makeText(context, R.string.widget_pin_success, Toast.LENGTH_SHORT).show()
-        requestWidgetRefresh(context)
     }
 }

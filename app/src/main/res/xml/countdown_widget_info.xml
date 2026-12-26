@@ -1,22 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
   countdown_widget_info.xml —— 2×2 正方形小部件（保留旧组件名，兼容已添加到桌面的实例）
-  V2.5：按小米官方《小部件技术规范》与 Android 12+ 尺寸规范统一配置：
-    targetCellWidth/Height 决定默认单元格数；minResize*/maxResize* 决定可拉伸范围；
-    previewLayout 让桌面小部件选择器显示对应尺寸预览；V2.6 回归标准 Android 原生 AppWidget，
-    不声明 miuiWidget 标识（该标识仅用于已在小米开放平台审核上架的小部件）。
+  V2.7：仅提供 2×2 与 3×2 两档固定尺寸，resizeMode="none" 禁止拉伸为其他尺寸；
+  同时提供 previewLayout（Android 12+）与 previewImage（兼容国产 ROM 预览缩略图）。
 -->
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
     android:description="@string/widget_description"
     android:initialLayout="@layout/glance_default_loading_layout"
     android:minHeight="110dp"
     android:minWidth="110dp"
-    android:minResizeHeight="110dp"
-    android:minResizeWidth="110dp"
-    android:maxResizeHeight="340dp"
-    android:maxResizeWidth="420dp"
+    android:previewImage="@drawable/widget_preview"
     android:previewLayout="@layout/widget_preview"
-    android:resizeMode="horizontal|vertical"
+    android:resizeMode="none"
     android:targetCellHeight="2"
     android:targetCellWidth="2"
     android:updatePeriodMillis="1800000"

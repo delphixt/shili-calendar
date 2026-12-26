@@ -56,9 +56,9 @@ val WIDGET_REFRESH_TICK = intPreferencesKey("widget_refresh_tick")
 private const val DAILY_DELAY_SECONDS = 5L
 
 /**
- * 立即请求重绘所有「时历」小部件：遍历 6 档尺寸的 Provider，
+ * 立即请求重绘所有「时历」小部件：遍历 2×2 / 3×2 两档 Provider，
  * 逐个发送标准 APPWIDGET_UPDATE，由 Glance 接收器异步绘制。
- * V2.5：只刷 CountdownWidgetReceiver 会导致 4×2 / 2×4 等尺寸不更新。
+ * V2.5 起遍历全部 Provider，避免只刷 2×2 一种尺寸。
  */
 fun requestWidgetRefresh(context: Context) {
     val manager = AppWidgetManager.getInstance(context)

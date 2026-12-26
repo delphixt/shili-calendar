@@ -3,8 +3,8 @@
  * ============================================================================
  * V2.3 需求落地对照：
  *   1 字号放大：标题 14sp、剩余 13sp、日期 10sp、顶部 13sp（V2.2 为 10/9/8/11sp）。
- *   2 多尺寸：横向（3×2 / 4×2 / 4×3 / 5×4）、正方形（2×2 / 3×3 / 4×4）、
- *     竖向（2×3 / 2×4）全覆盖，SizeMode.Responsive 按实际尺寸自动选一档。
+ *   2 多尺寸：V2.7 按用户要求收敛为 2×2 与 3×2 两档固定尺寸（SizeMode.Exact），
+ *     按系统给出的真实尺寸反推条目数与行权重。
  *   3 主题跟随：summary.darkTheme 由 App 的 themeMode 决定，切换 LIGHT/DARK 即变色。
  *   5 点击空白处/标题：直接打开 App 倒计时界面（无事件 ID）。
  *   6 点击条目：打开 App 倒计时界面并高亮/滚动定位到对应条目，不直接进编辑弹窗，
@@ -89,7 +89,7 @@ import java.time.LocalDate
 /**
  * V2.5：尺寸档位改为由 Android 系统 OPTION_APPWIDGET_SIZES 提供的实际尺寸决定
  * （SizeMode.Exact），不再用硬编码档位集合，避免「真实高度落在两档之间 → 底部留白」。
- * 多尺寸入口由 AndroidManifest 中 6 个同 label 的 appwidget-provider 提供。
+ * 多尺寸入口由 AndroidManifest 中 2 个带尺寸名称的 appwidget-provider 提供。
  */
 
 /** 点击行时传入 MainActivity 的事件 ID 键 */
@@ -404,22 +404,6 @@ private fun WidgetPreview2x2Light() = WidgetPreviewFrame(150, 110, darkTheme = f
 @Composable
 private fun WidgetPreview3x2() = WidgetPreviewFrame(220, 110, darkTheme = true)
 
-@Preview(name = "小部件 4×2 横向宽", showBackground = true, widthDp = 320, heightDp = 110)
+@Preview(name = "小部件 3×2 浅色", showBackground = true, widthDp = 220, heightDp = 110)
 @Composable
-private fun WidgetPreview4x2() = WidgetPreviewFrame(320, 110, darkTheme = false)
-
-@Preview(name = "小部件 2×3 竖向", showBackground = true, widthDp = 150, heightDp = 180)
-@Composable
-private fun WidgetPreview2x3() = WidgetPreviewFrame(150, 180, darkTheme = true)
-
-@Preview(name = "小部件 3×3 正方形", showBackground = true, widthDp = 220, heightDp = 180)
-@Composable
-private fun WidgetPreview3x3() = WidgetPreviewFrame(220, 180, darkTheme = false)
-
-@Preview(name = "小部件 4×3 横向大", showBackground = true, widthDp = 320, heightDp = 180)
-@Composable
-private fun WidgetPreview4x3() = WidgetPreviewFrame(320, 180, darkTheme = true)
-
-@Preview(name = "小部件 4×4 大正方形", showBackground = true, widthDp = 320, heightDp = 260)
-@Composable
-private fun WidgetPreview4x4() = WidgetPreviewFrame(320, 260, darkTheme = false)
+private fun WidgetPreview3x2Light() = WidgetPreviewFrame(220, 110, darkTheme = false)

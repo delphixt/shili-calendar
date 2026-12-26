@@ -12,14 +12,10 @@
     <string name="days_unit">天</string>
     <string name="add_event">添加日期</string>
     <string name="widget_name">倒计时</string>
-    <!-- V2.6：6 档原生小部件各用独立名称，桌面「安卓原生小部件」入口可直接分辨尺寸 -->
+    <!-- V2.7：仅保留 2×2 与 3×2 两档原生小部件，各自独立命名 -->
     <string name="widget_name_2x2">倒计时 2×2</string>
-    <string name="widget_name_4x2">倒计时 4×2</string>
-    <string name="widget_name_2x4">倒计时 2×4</string>
-    <string name="widget_name_3x3">倒计时 3×3</string>
-    <string name="widget_name_4x3">倒计时 4×3</string>
-    <string name="widget_name_4x4">倒计时 4×4</string>
-    <string name="widget_description">显示即将到来的多条倒计时，支持 2×2 / 横向 / 正方形 / 竖向多种尺寸</string>
+    <string name="widget_name_3x2">倒计时 3×2</string>
+    <string name="widget_description">显示即将到来的多条倒计时，提供 2×2 与 3×2 两种尺寸</string>
     <string name="widget_pin_success">已添加到桌面，正在刷新倒计时数据</string>
     <string name="widget_pin_permission_tip">MIUI / HyperOS 需要开启「创建桌面快捷方式」权限，应用内一键添加才会弹出确认框；也可在桌面双指捏合 → 小部件 → 时历中手动选择尺寸添加。</string>
 </resources>

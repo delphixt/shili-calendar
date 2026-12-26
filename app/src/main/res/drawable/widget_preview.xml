@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  widget_preview.xml —— 桌面小部件选择器的静态缩略图（V2.7，对齐 FadCam 的 previewImage 做法）
+  教学注释：部分桌面（尤其国产 ROM）在 requestPinAppWidget 流程中需要 previewImage
+  生成添加预览；这里用纯 drawable 复现深蓝底、标题栏与三条倒计时条，不依赖 App 进程。
+-->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape android:shape="rectangle">
+            <corners android:radius="12dp" />
+            <solid android:color="#0F162B" />
+        </shape>
+    </item>
+    <item android:gravity="start|top" android:left="12dp" android:top="10dp">
+        <shape android:shape="rectangle">
+            <size android:width="88dp" android:height="8dp" />
+            <solid android:color="#9EC4FF" />
+        </shape>
+    </item>
+    <item android:gravity="start|top" android:left="12dp" android:top="30dp">
+        <shape android:shape="rectangle">
+            <size android:width="150dp" android:height="7dp" />
+            <solid android:color="#F3F7FF" />
+        </shape>
+    </item>
+    <item android:gravity="start|top" android:left="12dp" android:top="48dp">
+        <shape android:shape="rectangle">
+            <size android:width="130dp" android:height="7dp" />
+            <solid android:color="#F3F7FF" />
+        </shape>
+    </item>
+    <item android:gravity="start|top" android:left="12dp" android:top="66dp">
+        <shape android:shape="rectangle">
+            <size android:width="140dp" android:height="7dp" />
+            <solid android:color="#F3F7FF" />
+        </shape>
+    </item>
+</layer-list>

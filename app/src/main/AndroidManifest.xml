@@ -20,7 +20,7 @@
         android:theme="@style/Theme.ShiLi"
         android:enableOnBackInvokedCallback="true">
 
-        <!-- 唯一 Activity： Compose 的单 Activity 架构 -->
+        <!-- 唯一 Activity： Compose 的单 Activity 架构；同时作为小部件添加成功的回调入口 -->
         <activity
             android:name=".MainActivity"
             android:exported="true"
@@ -34,14 +34,13 @@
             </intent-filter>
         </activity>
 
-        <!-- V2.6 桌面小部件接收器族：标准 Android 原生 AppWidget，6 档尺寸各自带名称，便于在「安卓原生小部件」入口选择 -->
+        <!-- V2.7 桌面小部件：仅保留 2×2 与 3×2 两档标准 Android 原生 AppWidget，禁止拉伸为其他尺寸 -->
         <receiver
             android:name=".widget.CountdownWidgetReceiver"
             android:exported="true"
             android:label="@string/widget_name_2x2">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-                <action android:name="android.appwidget.action.APPWIDGET_OPTIONS_CHANGED" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"
@@ -49,75 +48,16 @@
         </receiver>
 
         <receiver
-            android:name=".widget.CountdownWidget4x2Receiver"
+            android:name=".widget.CountdownWidget3x2Receiver"
             android:exported="true"
-            android:label="@string/widget_name_4x2">
+            android:label="@string/widget_name_3x2">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-                <action android:name="android.appwidget.action.APPWIDGET_OPTIONS_CHANGED" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"
-                android:resource="@xml/countdown_widget_4x2" />
+                android:resource="@xml/countdown_widget_3x2" />
         </receiver>
-
-        <receiver
-            android:name=".widget.CountdownWidget2x4Receiver"
-            android:exported="true"
-            android:label="@string/widget_name_2x4">
-            <intent-filter>
-                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-                <action android:name="android.appwidget.action.APPWIDGET_OPTIONS_CHANGED" />
-            </intent-filter>
-            <meta-data
-                android:name="android.appwidget.provider"
-                android:resource="@xml/countdown_widget_2x4" />
-        </receiver>
-
-        <receiver
-            android:name=".widget.CountdownWidget3x3Receiver"
-            android:exported="true"
-            android:label="@string/widget_name_3x3">
-            <intent-filter>
-                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-                <action android:name="android.appwidget.action.APPWIDGET_OPTIONS_CHANGED" />
-            </intent-filter>
-            <meta-data
-                android:name="android.appwidget.provider"
-                android:resource="@xml/countdown_widget_3x3" />
-        </receiver>
-
-        <receiver
-            android:name=".widget.CountdownWidget4x3Receiver"
-            android:exported="true"
-            android:label="@string/widget_name_4x3">
-            <intent-filter>
-                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-                <action android:name="android.appwidget.action.APPWIDGET_OPTIONS_CHANGED" />
-            </intent-filter>
-            <meta-data
-                android:name="android.appwidget.provider"
-                android:resource="@xml/countdown_widget_4x3" />
-        </receiver>
-
-        <receiver
-            android:name=".widget.CountdownWidget4x4Receiver"
-            android:exported="true"
-            android:label="@string/widget_name_4x4">
-            <intent-filter>
-                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-                <action android:name="android.appwidget.action.APPWIDGET_OPTIONS_CHANGED" />
-            </intent-filter>
-            <meta-data
-                android:name="android.appwidget.provider"
-                android:resource="@xml/countdown_widget_4x4" />
-        </receiver>
-
-        <!-- V2.4：系统确认添加小部件后的成功回调接收器（无需任何权限） -->
-        <receiver
-            android:name=".widget.WidgetPinSuccessReceiver"
-            android:enabled="true"
-            android:exported="false" />
 
         <!-- 开机后重新注册小部件每日零点刷新闹钟并立即刷新一次 -->
         <receiver
