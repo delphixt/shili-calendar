@@ -6,12 +6,13 @@
  *   在启动器选择器里占一个独立条目。单个 receiver 只能通过拉伸改尺寸，
  *   无法在添加时直接给出四种独立尺寸。V2.8 按用户真机要求提供：
  *   「倒计时 2×2」「倒计时 3×2」「倒计时 3×3」「倒计时 4×3」，
- *   并设 resizeMode="none" 禁止拉伸成其他尺寸。
+ *   V2.9 起设 resizeMode="horizontal|vertical" + minResizeWidth/Height，放置后可自由缩放。
  *
  * 与 FadCam（anonfaded/FadCam）参考实现保持一致：
  *   - 标准 Android 原生 AppWidget，不声明 miuiWidget 或小米专有 action；
- *   - receiver 只监听标准 APPWIDGET_UPDATE，provider 同时提供 previewLayout 与 previewImage；
- *   - 应用内添加使用 Activity 类型 successCallback（见 WidgetPinHelper.kt）。
+ *   - receiver 只监听标准 APPWIDGET_UPDATE，provider 同时提供 initialLayout、
+ *     按尺寸定制的 previewLayout 与 previewImage；
+ *   - 应用内添加使用与 FadCam 逐字一致的 Activity 类型 successCallback（见 WidgetPinHelper.kt）。
  *
  * 教学注释：
  *   - 两个 receiver 共享同一个 CountdownGlanceWidget 实例类，布局/数据/刷新逻辑完全一致，

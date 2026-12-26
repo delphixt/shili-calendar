@@ -60,13 +60,13 @@
 
 | 想改什么 | 改哪里 |
 |---|---|
-| 位置/初始尺寸（V2.8：2×2 / 3×2 / 3×3 / 4×3 四档） | `AndroidManifest.xml` 中 4 个独立 label 的标准原生 receiver，分别指向 `res/xml/countdown_widget_info.xml`、`countdown_widget_3x2.xml`、`countdown_widget_3x3.xml`、`countdown_widget_4x3.xml`；`targetCellWidth/Height` 控默认格数、`resizeMode="none"` 禁止拉伸为其他尺寸、`previewLayout=@layout/widget_preview` + `previewImage=@drawable/widget_preview` 控选择器预览。V2.6 起不声明 `miuiWidget`（详见 `docs/28`、`docs/29`、`docs/31`） |
+| 位置/初始尺寸（V2.9：2×2 / 3×2 / 3×3 / 4×3 四档，可缩放） | `AndroidManifest.xml` 中 4 个独立 label 的标准原生 receiver，分别指向 `res/xml/countdown_widget_info.xml`、`countdown_widget_3x2.xml`、`countdown_widget_3x3.xml`、`countdown_widget_4x3.xml`；`targetCellWidth/Height` 控默认格数、`resizeMode="horizontal|vertical"` + `minResizeWidth=110dp / minResizeHeight=60dp` 允许放置后自由缩放；四档各用独立 `@layout/widget_preview[_3x2/_3x3/_4x3]` 与 `@drawable/widget_preview[_3x2/_3x3/_4x3]` 做选择器预览；`initialLayout=@layout/widget_initial_layout` 为真实深蓝骨架（替代通用 loading 布局）。V2.6 起不声明 `miuiWidget`（详见 `docs/28`、`docs/29`、`docs/31`、`docs/33`） |
 | 各尺寸显示几条 / 底部空白 | `widget/CountdownGlanceWidget.kt` `SizeMode.Exact`（真实尺寸）+ `planFor(DpSize)` 按真实高度反推 2~9 条 + 条目容器/每行 `defaultWeight()` 均匀撑满高度；详见 `docs/27` |
 | 字号/颜色/间距 | `CountdownWidgetContent` 与 `WidgetRow` 的 `GlanceTextStyle`、`padding`、`background`；配色在 `WidgetCountdownData.kt` `WidgetPalette.DARK/LIGHT`；同步改 `WidgetPreviewFrame` 让预览一致 |
 | 刷新（自动 + 手动） | 四档 XML 的 `updatePeriodMillis=1800000`；`widget/WidgetRefreshAlarm.kt` `requestWidgetRefresh()` 遍历 4 个 Provider（`WIDGET_RECEIVER_CLASSES`）、`forceUpdateAllWidgets()` / `RefreshWidgetActionCallback` / `WIDGET_REFRESH_TICK`；手动刷新按钮在 `CountdownWidgetContent` 右上角 ↻ |
 | 显示内容（按天） | `widget/WidgetCountdownData.kt` `formatDayRemaining()`（V2.3 去掉时分秒） |
 | 点击跳转目标 | `CountdownGlanceWidget.kt` 根节点 `openCountdown`（点空白直达倒计时首页）与 `WidgetRow.clickAction`（带 `EXTRA_EVENT_ID`）；`CountdownScreen.kt` `CountdownRoute` 滚动并高亮对应条目 |
-| 添加小部件 | `ui/settings/SettingsScreen.kt`「向桌面添加倒计时小部件」→ `widget/WidgetPinHelper.kt`（V2.7：对齐 FadCam 的 `requestPinAppWidget(provider, null, Activity PendingIntent)` + 延迟 300ms + HyperOS AppOps 10017 权限检测与直达；仅失败时弹 `WidgetPinGuideDialog`；小米手动路径为「桌面双指捏合 → 小部件 → 右上角搜索 → 底部『安卓原生小部件』→ 时历」） |
+| 添加小部件 | `ui/settings/SettingsScreen.kt`「向桌面添加倒计时小部件」→ `widget/WidgetPinHelper.kt`（V2.9：与 FadCam `requestPinClockWidget()` 逐字对齐——`PendingIntent.getActivity(ctx, 0, Intent(ctx, MainActivity::class.java), FLAG_IMMUTABLE)`、无 extra/无 NEW_TASK/无 UPDATE_CURRENT、`extras=null`、延迟 300ms；HyperOS AppOps 10017 权限检测与直达；仅失败时弹 `WidgetPinGuideDialog`；小米手动路径为「桌面双指捏合 → 小部件 → 右上角搜索 → 底部『安卓原生小部件』→ 时历」） |
 | 数据来源与主题 | `widget/CountdownGlanceWidget.kt` `provideContent` 内 `collectAsState` 订阅 `settingsDataStore.settings` 与 `eventRepository.allEvents()`，经 `WidgetCountdownData.kt` `buildWidgetSummary()` 派生（V2.4 主题实时同步） |
 | 第二行「今天 + 农历」防截断（V2.8.1） | `planFor()` 用 `estimateTextWidthDp()` 按最坏日期文本（含闰月）估算宽度：够宽则 11sp 单行；不够则 `splitTodayText()` 拆成「今天 YYYY-MM-DD 周X」与「农历…」两行；同时把 `todayHeight` 计入 `headerAndGap` 重算 `maxRows`，与 `WidgetPreviewFrame` 完全一致 |
 

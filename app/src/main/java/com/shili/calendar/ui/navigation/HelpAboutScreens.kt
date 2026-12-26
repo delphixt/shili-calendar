@@ -49,7 +49,7 @@ fun HelpScreen(onBack: () -> Unit) {
             ))
             HelpSection("桌面小部件", listOf(
                 "添加：设置页点「向桌面添加倒计时小部件」，由桌面弹出系统确认框；若无弹窗，请在弹窗内直达开启「创建桌面快捷方式」权限后重试，或桌面双指捏合 → 小部件 → 右上角搜索「时历」→ 底部「安卓原生小部件」手动添加。无需 BIND_APPWIDGET 等系统权限。",
-                "尺寸：提供「倒计时 2×2 / 3×2 / 3×3 / 4×3」四种固定尺寸，不提供其他尺寸；尺寸越大显示条目越多。",
+                "尺寸：提供「倒计时 2×2 / 3×2 / 3×3 / 4×3」四种默认尺寸，放置后拖边角可自由缩放；尺寸越大显示条目越多。",
                 "主题：跟随设置页「主题模式」变化（跟随系统 / 浅色 / 深色）。",
                 "刷新（无需常驻后台）：系统每 30 分钟自动刷新 + 每日零点刷新 + App 内增删改或改主题即时同步；"
                     + "若国产 ROM 冻结后台，点小部件右上角「↻」手动刷新，或在设置页点「立即刷新已添加的小部件」。",
@@ -88,7 +88,7 @@ fun AboutScreen(onBack: () -> Unit) {
     }) { pad ->
         Column(Modifier.padding(pad).padding(16.dp).verticalScroll(rememberScrollState())) {
             Text("时历 · ShiLi Calendar", style = MaterialTheme.typography.headlineMedium)
-            Text("版本 2.8.1（小部件今日日期行自适应防截断、4 档尺寸、数学公式飘动与 LED 点阵屏）",
+            Text("版本 2.9.0（Pin 弹窗对齐 FadCam、按尺寸独立预览、恢复缩放、公式加密与 LED 点阵强化）",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
             Spacer(Modifier.height(16.dp))

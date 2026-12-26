@@ -10,7 +10,6 @@ package com.shili.calendar
 
 import android.content.Intent
 import android.os.Bundle
-import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -21,7 +20,6 @@ import com.shili.calendar.data.settings.AppSettings
 import com.shili.calendar.ui.navigation.AppNavHost
 import com.shili.calendar.ui.theme.ShiLiTheme
 import com.shili.calendar.widget.EXTRA_EVENT_ID
-import com.shili.calendar.widget.EXTRA_WIDGET_PIN_SUCCESS
 import com.shili.calendar.widget.requestWidgetRefresh
 
 class MainActivity : ComponentActivity() {
@@ -32,7 +30,6 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         deepLinkEventId.longValue = intent?.getLongExtra(EXTRA_EVENT_ID, -1L) ?: -1L
-        handlePinSuccess(intent)
 
         setContent {
             val app = application as ShiLiApp
@@ -56,14 +53,5 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         deepLinkEventId.longValue = intent.getLongExtra(EXTRA_EVENT_ID, -1L)
-        handlePinSuccess(intent)
-    }
-
-    /** V2.7：桌面确认添加小部件后，Activity 类型 successCallback 回到这里，给出提示并立刻刷新 */
-    private fun handlePinSuccess(intent: Intent?) {
-        if (intent?.getBooleanExtra(EXTRA_WIDGET_PIN_SUCCESS, false) != true) return
-        intent.removeExtra(EXTRA_WIDGET_PIN_SUCCESS)
-        Toast.makeText(this, R.string.widget_pin_success, Toast.LENGTH_SHORT).show()
-        requestWidgetRefresh(this)
     }
 }

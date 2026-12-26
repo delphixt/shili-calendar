@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  widget_initial_layout.xml —— 小部件加载中的初始 RemoteViews 骨架（V2.9，对齐 FadCam 做法）
+  教学注释：只使用系统标准 View，Glance 异步渲染完成前由桌面直接显示本布局；
+  相比 glance_default_loading_layout 的通用占位，这里保持与小部件一致的深蓝底与标题栏，
+  桌面选择器/添加流程不会看到空白或加载字样。
+-->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:background="@drawable/widget_preview_bg"
+    android:padding="8dp">
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="时历 · 倒计时"
+        android:textColor="#9EC4FF"
+        android:textSize="13sp"
+        android:textStyle="bold"
+        android:singleLine="true"
+        android:ellipsize="end" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:gravity="center"
+        android:text="正在加载倒计时…"
+        android:textColor="#B8C9E8"
+        android:textSize="12sp"
+        android:singleLine="true"
+        android:ellipsize="end" />
+</LinearLayout>

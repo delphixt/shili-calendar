@@ -1,17 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
   countdown_widget_info.xml —— 2×2 正方形小部件（保留旧组件名，兼容已添加到桌面的实例）
-  V2.8：提供 2×2 / 3×2 / 3×3 / 4×3 四档固定尺寸，resizeMode="none" 禁止拉伸为其他尺寸；
-  同时提供 previewLayout（Android 12+）与 previewImage（兼容国产 ROM 预览缩略图）。
+  V2.9 对齐 FadCam：放开 horizontal|vertical 缩放，声明 minResizeWidth/Height；
+  使用专属 2×2 previewLayout/previewImage 与真实 initialLayout，避免选择器预览错位。
 -->
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
     android:description="@string/widget_description"
-    android:initialLayout="@layout/glance_default_loading_layout"
+    android:initialLayout="@layout/widget_initial_layout"
     android:minHeight="110dp"
+    android:minResizeHeight="60dp"
+    android:minResizeWidth="110dp"
     android:minWidth="110dp"
     android:previewImage="@drawable/widget_preview"
     android:previewLayout="@layout/widget_preview"
-    android:resizeMode="none"
+    android:resizeMode="horizontal|vertical"
     android:targetCellHeight="2"
     android:targetCellWidth="2"
     android:updatePeriodMillis="1800000"

@@ -17,7 +17,7 @@
     <string name="widget_name_3x2">倒计时 3×2</string>
     <string name="widget_name_3x3">倒计时 3×3</string>
     <string name="widget_name_4x3">倒计时 4×3</string>
-    <string name="widget_description">显示即将到来的多条倒计时，提供 2×2 / 3×2 / 3×3 / 4×3 四种尺寸</string>
+    <string name="widget_description">显示即将到来的多条倒计时，默认 2×2 / 3×2 / 3×3 / 4×3，放置后可自由缩放</string>
     <string name="widget_pin_success">已添加到桌面，正在刷新倒计时数据</string>
     <string name="widget_pin_permission_tip">MIUI / HyperOS 需要开启「创建桌面快捷方式」权限，应用内一键添加才会弹出确认框；也可在桌面双指捏合 → 小部件 → 时历中手动选择尺寸添加。</string>
 </resources>

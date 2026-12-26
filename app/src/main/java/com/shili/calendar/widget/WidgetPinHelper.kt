@@ -5,16 +5,17 @@
  * 参考项目 anonfaded/FadCam 的 ShortcutsSettingsFragment.requestPinClockWidget()
  * 在同类国产 ROM 上可正常弹出系统确认框，逐项核对后确认三处关键差异：
  *
- *   1) 成功回调 PendingIntent 类型：
- *      FadCam 用 PendingIntent.getActivity(..., MainActivity, FLAG_IMMUTABLE)；
- *      我们 V2.6 用 getBroadcast(..., WidgetPinSuccessReceiver, ...)。
- *      标准 AOSP 虽允许任意 PendingIntent，但部分桌面只接受 Activity 类型回调，
- *      Broadcast 类型会被静默拒绝，导致连确认框都不弹。
- *   2) extras 必须为 null：FadCam 传 null，我们 V2.6 也是 null（保持一致）。
+ *   1) 成功回调 PendingIntent 必须与 FadCam 逐字一致：
+ *      PendingIntent.getActivity(ctx, 0, new Intent(ctx, MainActivity.class), FLAG_IMMUTABLE)
+ *      —— 不带 extra、不加 FLAG_ACTIVITY_NEW_TASK、不加 FLAG_UPDATE_CURRENT。
+ *      V2.7/V2.8 附加了 extra 与启动 flag，HyperOS 桌面在校验回调时静默拒绝，
+ *      导致 requestPinAppWidget 直接返回 false、连确认框都不弹。
+ *   2) extras 必须为 null：FadCam 传 null，保持一致。
  *   3) 调用时机：FadCam 在界面弹层关闭后 postDelayed(300ms) 再发请求，
- *      避免本 App 的弹窗/状态切换与系统确认框抢焦点。V2.7 设置页同步采用。
- *   4) provider 资源：FadCam 同时提供 previewLayout 与 previewImage，
- *      V2.7 起为各档 provider 补充 previewImage，V2.8 提供四档尺寸。
+ *      避免本 App 的弹窗/状态切换与系统确认框抢焦点。设置页同步采用。
+ *   4) provider 资源（V2.9 进一步对齐）：FadCam 同时提供真实 initialLayout、
+ *      previewLayout 与 previewImage，且 resizeMode="horizontal|vertical"；
+ *      V2.9 为四档尺寸各配独立 previewLayout/previewImage 并放开缩放。
  *
  * 权限结论：
  *   应用内添加不需要申请任何运行时权限，也不使用系统签名级 BIND_APPWIDGET；
@@ -39,9 +40,6 @@ import android.os.Process
 import android.provider.Settings
 import android.widget.Toast
 import com.shili.calendar.MainActivity
-
-/** Pin 成功后打开 MainActivity 时携带的标记（用于 Toast 提示 + 立即刷新） */
-const val EXTRA_WIDGET_PIN_SUCCESS = "com.shili.calendar.widget.PIN_SUCCESS"
 
 /** 小米「创建桌面快捷方式」AppOps 操作码（社区与 MIUI 权限检测器实测值） */
 private const val MIUI_OP_CREATE_SHORTCUT = 10017
@@ -110,7 +108,8 @@ object WidgetPinHelper {
 
     /**
      * 向桌面请求添加小部件；返回 [PinResult] 描述请求是否被桌面接受。
-     * 与 FadCam 正常实现保持一致：Activity 类型 successCallback + extras=null。
+     * 与 FadCam 可正常弹窗的实现逐字对齐：
+     * Activity 类型 successCallback（无 extra、无启动 flag）+ extras=null。
      */
     fun requestPin(context: Context): PinResult {
         val permissionOk = hasHomeShortcutPermission(context)
@@ -123,13 +122,12 @@ object WidgetPinHelper {
         }
         val manager = AppWidgetManager.getInstance(context)
         val provider = ComponentName(context, CountdownWidgetReceiver::class.java)
+        // V2.9：严格照抄 FadCam 的 PendingIntent 构造，避免 HyperOS 回调校验失败
         val success = PendingIntent.getActivity(
             context,
             0,
-            Intent(context, MainActivity::class.java)
-                .putExtra(EXTRA_WIDGET_PIN_SUCCESS, true)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            Intent(context, MainActivity::class.java),
+            PendingIntent.FLAG_IMMUTABLE
         )
         val accepted = runCatching {
             manager.requestPinAppWidget(provider, null, success)

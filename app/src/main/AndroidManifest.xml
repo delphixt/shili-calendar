@@ -34,7 +34,7 @@
             </intent-filter>
         </activity>
 
-        <!-- V2.8 桌面小部件：提供 2×2 / 3×2 / 3×3 / 4×3 四档标准 Android 原生 AppWidget，禁止拉伸为其他尺寸 -->
+        <!-- V2.9 桌面小部件：提供 2×2 / 3×2 / 3×3 / 4×3 四档标准 Android 原生 AppWidget，支持自由缩放 -->
         <receiver
             android:name=".widget.CountdownWidgetReceiver"
             android:exported="true"

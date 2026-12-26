@@ -203,11 +203,11 @@ private object FxTuning {
     const val MATRIX_SPEED_BASE = 0.22f        // 每列速度基准（行/帧）
     const val MATRIX_SPEED_STEP = 0.045f       // 每列速度差
 
-    // ---- 数学公式飘动 MATH_DRIFT（V2.8 新增）----
-    const val MATH_BASE_SP = 22f               // 公式基准字号 sp（再乘以 0.78~1.20 实现微放大）
+    // ---- 数学公式飘动 MATH_DRIFT（V2.9 加密：48 条公式/符号 + 基准字号收至 19sp）----
+    const val MATH_BASE_SP = 19f               // 公式基准字号 sp（再乘以 0.78~1.20 实现微放大）
 
-    // ---- LED 点阵屏 LED_DISPLAY（V2.8 新增）----
-    const val LED_DOT_STEP_DP = 6f             // 灯珠栅格间距 dp（越小越细腻）
+    // ---- LED 点阵屏 LED_DISPLAY（V2.9 强化点阵感：栅格 6dp → 9dp，暗点更大更黑）----
+    const val LED_DOT_STEP_DP = 9f             // 灯珠栅格间距 dp（越大点阵颗粒越明显）
 
     // ---- 3D 立体文字 TEXT_3D ----
     const val TEXT_3D_LAYERS = 14              // 立体深度（堆叠层数，V2.2 强化厚度）
@@ -994,15 +994,22 @@ private fun BackdropLayer(
                     ), size = size
                 )
                 val step = FxTuning.LED_DOT_STEP_DP * density
-                val dotR = (step * 0.16f).coerceAtLeast(0.8f)
+                val dotR = (step * 0.24f).coerceAtLeast(1.0f)
+                // V2.9：更大更亮的未点亮灯珠 + 极淡栅格线，强化「一格格灯珠」的面板质感
                 var y = dotR
                 while (y < h) {
+                    drawLine(Color(0xFF2C0A06).copy(alpha = 0.28f), Offset(0f, y), Offset(w, y), strokeWidth = 0.6f)
                     var x = dotR
                     while (x < w) {
-                        drawCircle(Color(0xFF4A110B).copy(alpha = 0.42f), radius = dotR, center = Offset(x, y))
+                        drawCircle(Color(0xFF6E2416).copy(alpha = 0.58f), radius = dotR, center = Offset(x, y))
                         x += step
                     }
                     y += step
+                }
+                var gx = dotR
+                while (gx < w) {
+                    drawLine(Color(0xFF2C0A06).copy(alpha = 0.28f), Offset(gx, 0f), Offset(gx, h), strokeWidth = 0.6f)
+                    gx += step
                 }
                 val scanY = (slow * 1.25f - 0.12f) * h
                 drawRect(
@@ -1205,7 +1212,7 @@ private fun MatrixRainBackground(modifier: Modifier = Modifier) {
 }
 
 /**
- * V2.8 数学公式飘动背景：由远及近、微放大、缓慢飘动的数学公式 / 符号 / 计算式。
+ * V2.8 数学公式飘动背景、V2.9 加密至 48 条：由远及近、微放大、缓慢飘动的数学公式 / 符号 / 计算式。
  * 教学注释：
  *   - 每个公式拥有固定归一化坐标与深度 t=(phase + i/N) % 1；
  *   - 深度越大 → 字号微放大（0.78~1.20 倍）、向屏幕外扩散、亮度提高；
@@ -1218,7 +1225,15 @@ private val MATH_FORMULAS = listOf(
     "y = ax² + bx + c", "x = (−b ± √Δ) / 2a", "π ≈ 3.1415926",
     "lim(n→∞) (1+1/n)ⁿ = e", "F = G·m₁m₂ / r²", "λ = h / p",
     "P(A|B) = P(B|A)P(A)/P(B)", "cos²θ + sin²θ = 1",
-    "√2", "∞", "∂u/∂t", "∑ 1/n² = π²/6"
+    "√2", "∞", "∂u/∂t", "∑ 1/n² = π²/6",
+    // V2.9 新增 28 条：物理公式 / 微积分 / 集合符号 / 计算式，整体密度翻倍
+    "V = IR", "PV = nRT", "F = ma", "W = F·s·cosθ", "p = mv", "Ek = ½mv²",
+    "∇ × B = μ₀J", "∮ E·dA = Q/ε₀", "∫₀^∞ e^(−x²) dx = √π/2", "d/dx (xⁿ) = nxⁿ⁻¹",
+    "log₂ 8 = 3", "ln(eˣ) = x", "sin(α+β)", "tan θ = sin θ / cos θ",
+    "n! ≈ √(2πn)(n/e)ⁿ", "C(n,k) = n!/k!(n−k)!", "det(A·B) = det A · det B",
+    "∀x ∈ ℝ, x² ≥ 0", "∃! x : f(x) = 0", "ℕ ⊂ ℤ ⊂ ℚ ⊂ ℝ ⊂ ℂ",
+    "φ = (1+√5)/2", "Ω = 2πf", "σ² = E[(X−μ)²]", "ℏ = h / 2π",
+    "3² + 4² = 5²", "2¹⁰ = 1024", "1/3 + 1/6 = 1/2", "lim x→0 sin x / x = 1"
 )
 
 @Composable
@@ -1247,13 +1262,13 @@ private fun MathDriftBackground(phase: Float, hue: Float, modifier: Modifier = M
             val swayY = 0.025f * cos(t * 6.283f + i * 1.7f)
             val cx = w * (0.5f + (nx - 0.5f) * spread + swayX)
             val cy = h * (0.5f + (ny - 0.5f) * spread + swayY - 0.10f * t)
-            val color = hsv(hue + i * 23f, 0.72f, 0.96f).copy(alpha = (0.12f + 0.44f * fade).coerceAtMost(0.6f))
+            val color = hsv(hue + i * 23f, 0.72f, 0.96f).copy(alpha = (0.10f + 0.38f * fade).coerceAtMost(0.52f))
             val style = TextStyle(
                 color = color,
                 fontSize = (FxTuning.MATH_BASE_SP * scale).sp,
                 fontFamily = FontFamily.Default,
                 fontWeight = FontWeight.Medium,
-                shadow = Shadow(color = color.copy(alpha = 0.45f), blurRadius = 10f)
+                shadow = Shadow(color = color.copy(alpha = 0.45f), blurRadius = 8f)
             )
             val layout = measurer.measure(MATH_FORMULAS[i], style = style)
             drawText(layout, topLeft = Offset(cx - layout.size.width / 2f, cy - layout.size.height / 2f))
@@ -1785,7 +1800,7 @@ private fun TickerText(
             Shadow(blurRadius = 14f, offset = Offset(0f, 6f), color = Color.Black.copy(alpha = 0.8f))
         "TEXT_3D", "TYPEWRITER", "TIME_BG", "TIME_BG_BREATH", "FIREWORK", "MATH_DRIFT" ->
             Shadow(blurRadius = 10f, offset = Offset(0f, 4f), color = Color.Black.copy(alpha = 0.7f))
-        "LED_DISPLAY" -> Shadow(blurRadius = 18f, color = Color(0xFFFF5522).copy(alpha = 0.85f))
+        "LED_DISPLAY" -> Shadow(blurRadius = 22f, color = Color(0xFFFF5522).copy(alpha = 0.90f))
         else -> Shadow(blurRadius = 0f)
     }
     val base = TextStyle.Default.copy(
@@ -1913,12 +1928,13 @@ private fun TickerText(
                 // V2.8 LED 点阵分割：用暗色小圆点盖在发光文字上，形成一格格灯珠；
                 // 背景层同间距绘制未点亮灯珠，整体呈现真实 LED 点阵屏质感。
                 val step = FxTuning.LED_DOT_STEP_DP * density
-                val r = (step * 0.22f).coerceAtLeast(0.8f)
+                // V2.9：暗色圆点半径与不透明度加大，把发光文字切成清晰的 LED 灯珠阵列
+                val r = (step * 0.34f).coerceAtLeast(1.2f)
                 var y = r
                 while (y < size.height) {
                     var x = r
                     while (x < size.width) {
-                        drawCircle(Color(0xFF0A0404).copy(alpha = 0.72f), radius = r, center = Offset(x, y))
+                        drawCircle(Color(0xFF020101).copy(alpha = 0.92f), radius = r, center = Offset(x, y))
                         x += step
                     }
                     y += step
