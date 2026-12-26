@@ -42,8 +42,17 @@ fun SettingsScreen(
     val vm: SettingsViewModel = viewModel(factory = vmFactory())
     val settings by vm.settings.collectAsState()
     val context = LocalContext.current
-    // V2.6：每次点「添加」都弹出明确的引导框，含「安卓原生小部件」入口路径与权限直达按钮
+    // V3.0：小米 / HyperOS 先做「桌面快捷方式」权限预引导，再发系统 Pin 请求；
+    // 并保留结果引导框（含真机诊断信息），用于拒绝/静默失败时提供手动路径。
     var pinResult by remember { mutableStateOf<PinResult?>(null) }
+    var showPreGuide by remember { mutableStateOf(false) }
+
+    val firePinRequest = {
+        // V2.7 对齐 FadCam：延迟 300ms 再发系统请求，避免界面切换与系统确认框抢焦点。
+        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+            pinResult = WidgetPinHelper.requestPin(context)
+        }, 300L)
+    }
 
     SettingsBody(
         settings = settings,
@@ -52,17 +61,30 @@ fun SettingsScreen(
         onDefaultSort = { vm.setDefaultSort(it) },
         onShowExpired = { vm.setShowExpired(it) },
         onAddWidget = {
-            // V2.7 对齐 FadCam：延迟 300ms 再发系统请求，避免界面切换与系统确认框抢焦点。
-            // 仅当桌面拒绝时才弹出 App 内引导框；成功时让系统确认框独占显示。
-            android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
-                val result = WidgetPinHelper.requestPin(context)
-                if (!result.accepted) pinResult = result
-            }, 300L)
+            // HyperOS 实机证据：AppOps 10017（桌面快捷方式）被拒绝时，requestPinAppWidget 静默失败。
+            // 若未读到明确「已允许」，先弹权限预引导，用户开启后点「继续添加」。
+            if (WidgetPinHelper.isXiaomi() && !WidgetPinHelper.hasHomeShortcutPermission(context)) {
+                showPreGuide = true
+            } else {
+                firePinRequest()
+            }
         },
         onRefreshWidget = { requestWidgetRefresh(context) },
         onHelp = onHelp,
         onAbout = onAbout
     )
+
+    if (showPreGuide) {
+        WidgetPinPreGuideDialog(
+            diagnostics = WidgetPinHelper.diagnostics(context),
+            onDismiss = { showPreGuide = false },
+            onOpenPermission = { WidgetPinHelper.openShortcutPermissionSettings(context) },
+            onContinue = {
+                showPreGuide = false
+                firePinRequest()
+            }
+        )
+    }
 
     pinResult?.let { result ->
         WidgetPinGuideDialog(
@@ -73,7 +95,34 @@ fun SettingsScreen(
     }
 }
 
-/** V2.8：小部件添加引导弹窗（原生入口路径 + 四档尺寸名称 + 权限直达） */
+/** V3.0 小米 / HyperOS 权限预引导：AppOps 10017 被拒时 requestPinAppWidget 会静默失败 */
+@Composable
+private fun WidgetPinPreGuideDialog(
+    diagnostics: String,
+    onDismiss: () -> Unit,
+    onOpenPermission: () -> Unit,
+    onContinue: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("先开启「桌面快捷方式」权限") },
+        text = {
+            Text(
+                "小米 / HyperOS 会拦截应用内添加小部件的系统确认框，直到开启本应用的「桌面快捷方式」权限。\n\n" +
+                    "操作路径：点「打开权限设置」→ 权限管理 → 其他权限 → 桌面快捷方式 → 选择「始终允许」→ " +
+                    "返回本页点「继续添加」。\n\n" +
+                    "已开启过的可直接点「继续添加」。\n\n" +
+                    "真机诊断：$diagnostics"
+            )
+        },
+        confirmButton = { TextButton(onClick = onContinue) { Text("继续添加") } },
+        dismissButton = {
+            TextButton(onClick = { onOpenPermission(); onDismiss() }) { Text("打开权限设置") }
+        }
+    )
+}
+
+/** V2.8 / V3.0：小部件添加结果引导弹窗（原生入口路径 + 四档尺寸名称 + 权限直达 + 诊断） */
 @Composable
 private fun WidgetPinGuideDialog(
     result: PinResult,
@@ -91,8 +140,9 @@ private fun WidgetPinGuideDialog(
                     "默认尺寸（放置后拖动边角可继续缩放）：\n" +
                     "· 倒计时 2×2（正方形）· 倒计时 3×2（横向）\n" +
                     "· 倒计时 3×3（正方形）· 倒计时 4×3（横向大）\n\n" +
-                    "若应用内始终无弹窗：在「手机管家 → 应用管理 → 时历 → 权限」中" +
-                    "允许「创建桌面快捷方式」后重试。"
+                    "若应用内始终无弹窗：在「设置 → 应用设置 → 应用管理 → 时历 → " +
+                    "权限管理 → 其他权限 → 桌面快捷方式」中设为「始终允许」后重试。\n\n" +
+                    "真机诊断：${result.diagnostics}"
             )
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text("知道了") } },
@@ -184,7 +234,7 @@ private fun SettingsBody(
         Text("桌面小部件", style = MaterialTheme.typography.titleMedium)
         SettingsEntry(
             title = "向桌面添加倒计时小部件",
-            subtitle = "点击弹出桌面系统确认框；附「创建桌面快捷方式」权限直达",
+            subtitle = "小米/HyperOS 先引导开启「桌面快捷方式」权限，再弹系统确认框",
             onClick = onAddWidget
         )
         SettingsRowDivider()

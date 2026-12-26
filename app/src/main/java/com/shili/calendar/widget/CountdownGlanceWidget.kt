@@ -84,6 +84,7 @@ import androidx.glance.unit.ColorProvider
 import com.shili.calendar.MainActivity
 import com.shili.calendar.ShiLiApp
 import com.shili.calendar.data.settings.AppSettings
+import com.shili.calendar.widget.EXTRA_WIDGET_NAVIGATE_COUNTDOWN
 import java.time.LocalDate
 
 /**
@@ -94,6 +95,9 @@ import java.time.LocalDate
 
 /** 点击行时传入 MainActivity 的事件 ID 键 */
 private val EVENT_ID_KEY = ActionParameters.Key<Long>(EXTRA_EVENT_ID)
+
+/** V3.0：所有小部件点击都携带此标记，确保 App 从任意页面/后台切回倒计时页 */
+private val NAVIGATE_COUNTDOWN_KEY = ActionParameters.Key<Boolean>(EXTRA_WIDGET_NAVIGATE_COUNTDOWN)
 
 /** Glance 的 Text/background 需要 ColorProvider 而非直接 Color */
 private fun cp(color: Color): ColorProvider = ColorProvider(color)
@@ -201,8 +205,11 @@ private fun CountdownWidgetContent(summary: WidgetSummary) {
     val size = LocalSize.current
     val plan = planFor(size)
     val palette = WidgetPalette.of(summary.darkTheme)
-    // 点击整个小部件（非条目/非刷新按钮）→ 打开 App 倒计时首页
-    val openCountdown = actionStartActivity(MainActivity::class.java)
+    // V3.0：点击整个小部件（非条目/非刷新按钮）→ 打开 App 并强制切回倒计时页
+    val openCountdown = actionStartActivity(
+        MainActivity::class.java,
+        actionParametersOf(NAVIGATE_COUNTDOWN_KEY to true)
+    )
     val manualRefresh = actionRunCallback<RefreshWidgetActionCallback>()
 
     GlanceColumn(
@@ -296,7 +303,7 @@ private fun WidgetRow(
         .let { if (row.expired) it.copy(alpha = 0.45f) else it }
     val clickAction = actionStartActivity(
         MainActivity::class.java,
-        actionParametersOf(EVENT_ID_KEY to row.id)
+        actionParametersOf(EVENT_ID_KEY to row.id, NAVIGATE_COUNTDOWN_KEY to true)
     )
     GlanceRow(
         modifier = GlanceModifier

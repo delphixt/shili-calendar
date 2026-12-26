@@ -43,6 +43,9 @@ import java.time.ZoneId
 /** 点击小部件条目时携带的事件 ID（Long，-1 表示没有指定） */
 const val EXTRA_EVENT_ID = "com.shili.calendar.widget.EXTRA_EVENT_ID"
 
+/** V3.0：点击小部件任意位置都携带本标记，强制把 NavHost 切回倒计时页 */
+const val EXTRA_WIDGET_NAVIGATE_COUNTDOWN = "com.shili.calendar.widget.EXTRA_WIDGET_NAVIGATE_COUNTDOWN"
+
 /** 自定义刷新广播 Action（零点闹钟使用；实际重绘统一走标准 APPWIDGET_UPDATE） */
 const val ACTION_WIDGET_REFRESH = "com.shili.calendar.widget.REFRESH"
 

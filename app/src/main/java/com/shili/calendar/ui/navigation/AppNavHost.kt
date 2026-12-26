@@ -24,6 +24,7 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
@@ -103,12 +104,22 @@ private fun Modifier.cardSwipe(onSwipeLeft: () -> Unit, onSwipeRight: () -> Unit
 fun AppNavHost(
     app: ShiLiApp,
     deepLinkEventId: Long = -1L,
-    onDeepLinkConsumed: () -> Unit = {}
+    onDeepLinkConsumed: () -> Unit = {},
+    /** V3.0 需求3：小部件点击令牌，递增即强制切回倒计时页 */
+    widgetOpenToken: Int = 0
 ) {
     val navController = rememberNavController()
     val container = app.container
     val currentRoute = navController.currentBackStackEntryAsState().value?.destination?.route
     val settings by container.settingsDataStore.settings.collectAsState(initial = AppSettings())
+
+    // V3.0 需求3：单 Activity 下从任意页面切后台再点小部件，NavHost 不会自动回倒计时页。
+    // 此处显式导航到 countdown（保留其他页状态），然后再由 CountdownRoute 消费 deepLinkEventId。
+    LaunchedEffect(widgetOpenToken) {
+        if (widgetOpenToken > 0) {
+            navigateMainTab(navController, "countdown")
+        }
+    }
     // V1.3 需求2：字幕页开启真全屏时，隐藏本程序自己的底部导航栏并去掉内容区边距
     val marqueeFullscreen = currentRoute == "marquee" && settings.marqueeFullscreen
 
