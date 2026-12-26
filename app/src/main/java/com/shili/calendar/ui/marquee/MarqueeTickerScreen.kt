@@ -211,11 +211,12 @@ private object FxTuning {
     // ---- 数学公式飘动 MATH_DRIFT（V2.9 加密：48 条公式/符号 + 基准字号收至 19sp）----
     const val MATH_BASE_SP = 19f               // 公式基准字号 sp（再乘以 0.78~1.20 实现微放大）
 
-    // ---- LED 点阵屏 LED_DISPLAY（V3.0：文字改为真正的像素块点阵）----
+    // ---- LED 点阵屏 LED_DISPLAY（V3.1：超采样 + 硬阈值二值化，解决字形模糊）----
     const val LED_DOT_STEP_DP = 9f             // 背景灯珠栅格间距 dp（保持不变）
-    const val LED_GLYPH_MIN_ROWS = 8f          // 单个汉字至少 8 行像素，保证清晰可辨
-    const val LED_PIXEL_BLOCK_RATIO = 0.86f    // 点亮像素块占单元格比例（留出发光间隙）
-    const val LED_PIXEL_MIN_ALPHA = 0.22f      // 低于此覆盖率不点亮，避免笔画糊成一团
+    const val LED_GLYPH_MIN_ROWS = 18f         // 单个汉字至少 18 行点阵（V3.0 仅 8 行，汉字糊成一团）
+    const val LED_SUPERSAMPLE = 3              // 栅格化超采样倍数：按面积平均后二值化，消除抗锯齿灰边
+    const val LED_PIXEL_BLOCK_RATIO = 0.88f    // 点亮像素块占单元格比例（留出发光间隙）
+    const val LED_PIXEL_MIN_ALPHA = 0.45f      // 单元格平均覆盖率阈值：>= 则整格点亮，否则全灭
 
     // ---- 3D 立体文字 TEXT_3D ----
     const val TEXT_3D_LAYERS = 14              // 立体深度（堆叠层数，V2.2 强化厚度）
@@ -992,8 +993,8 @@ private fun BackdropLayer(
                 )
             }
             "LED_DISPLAY" -> {
-                // V2.8 LED 点阵屏：深黑红面板 + 未点亮灯珠阵列 + 缓慢扫描高光，
-                // 点亮效果由 TickerText 的 LED_DISPLAY 分支在文字上叠暗色圆点栅格实现。
+                // V3.1 LED 点阵屏：深黑红面板 + 未点亮灯珠阵列 + 缓慢扫描高光；
+                // 文字由 TickerText 的 LedPixelText 以独立高亮点阵方块绘制。
                 drawRect(Color(0xFF080405), size = size)
                 drawRect(
                     brush = Brush.radialGradient(
@@ -1949,13 +1950,14 @@ private fun TickerText(
 }
 
 /**
- * V3.0 需求4：LED 点阵屏「像素块文字」。
- * 旧实现把矢量文字直接画出来，再叠一层暗色圆点去切碎笔画，导致文字发虚、难辨认。
- * 新实现分三步：
- *   1) 用 Android TextPaint 把一行文字绘到「每像素 = 一个灯珠」的低分辨率位图；
- *   2) 按 alpha 采样出哪些灯珠点亮、亮度多少；
- *   3) 在 Compose Canvas 上以高亮方块逐格点亮，和背景未点亮灯珠同栅格对齐。
- * 教学注释：这是典型的「软件光栅化 + 点阵量化」，字号再大也不会变成模糊矢量字。
+ * V3.1 需求2：LED 点阵屏「高分辨率像素块文字」。
+ * V3.0 模糊根因：把文字直接画到「1 位图像素 = 1 个灯珠」的位图，
+ * 默认 40sp 时单个汉字只有约 9 行像素，再加抗锯齿灰边与半透明发光，肉眼即糊成一片。
+ * V3.1 分三步重做：
+ *   1) 3× 超采样光栅化：每个灯珠对应 3×3 个位图像素，单字至少 18 行点阵；
+ *   2) 面积平均 + 硬阈值二值化：覆盖率 >= 阈值整格点亮，否则全灭，彻底去掉灰边；
+ *   3) 在 Compose Canvas 上以实心圆角方块逐格点亮 + 极淡外溢光晕，笔画边界干脆。
+ * 教学注释：这是「超采样抗锯齿（SSAA）+ 点阵量化」，兼顾点阵颗粒感与汉字辨识度。
  */
 @Composable
 private fun LedPixelText(
@@ -1984,39 +1986,52 @@ private fun LedPixelText(
     }
 }
 
-/** 单个 LED 像素矩阵的数据结构（cols × rows，cells 为每格 0~1 的覆盖率） */
+/** 单个 LED 像素矩阵的数据结构（cols × rows，cells 为二值化的 0/1 点亮状态） */
 private data class LedGlyphMatrix(val cols: Int, val rows: Int, val cells: FloatArray)
 
-/** 将一行文字按 cellPx 栅格量化为点阵（cellPx 越小，点阵越细腻） */
+/** 3× 超采样栅格化 + 面积平均硬阈值二值化：每个灯珠只有「亮 / 灭」两态 */
 private fun rasterizeLedLine(
     line: String,
     fontSizePx: Float,
     cellPx: Float,
     fontFamily: FontFamily
 ): LedGlyphMatrix {
+    val ss = FxTuning.LED_SUPERSAMPLE.toInt()
     val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-        textSize = fontSizePx / cellPx
+        // 位图分辨率 = 输出点阵 × ss，所以字号也要乘 ss
+        textSize = fontSizePx / cellPx * ss
         typeface = when (fontFamily) {
-            FontFamily.Monospace -> Typeface.MONOSPACE
-            FontFamily.Serif -> Typeface.SERIF
-            else -> Typeface.DEFAULT_BOLD
+            FontFamily.Monospace -> Typeface.create(Typeface.MONOSPACE, Typeface.NORMAL)
+            FontFamily.Serif -> Typeface.create(Typeface.SERIF, Typeface.NORMAL)
+            else -> Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
         }
         color = android.graphics.Color.WHITE
     }
     val fm = paint.fontMetrics
-    val cols = (kotlin.math.ceil(paint.measureText(line)) + 2).toInt().coerceIn(1, 512)
-    val rows = (kotlin.math.ceil((fm.descent - fm.ascent) * 1.10f) + 2).toInt().coerceIn(2, 64)
+    val outCols = (kotlin.math.ceil(paint.measureText(line) / ss) + 2)
+        .toInt().coerceIn(1, 512)
+    val outRows = (kotlin.math.ceil((fm.descent - fm.ascent) * 1.08f / ss) + 2)
+        .toInt().coerceIn(4, 192)
+    val cols = outCols * ss
+    val rows = outRows * ss
     val bitmap = Bitmap.createBitmap(cols, rows, Bitmap.Config.ARGB_8888)
     val canvas = AndroidCanvas(bitmap)
-    canvas.drawText(line, 1f, 1f - fm.ascent, paint)
-    val cells = FloatArray(cols * rows)
-    for (y in 0 until rows) {
-        for (x in 0 until cols) {
-            cells[y * cols + x] = ((bitmap.getPixel(x, y) ushr 24) and 0xFF) / 255f
+    canvas.drawText(line, ss.toFloat(), ss.toFloat() - fm.ascent, paint)
+    val threshold = FxTuning.LED_PIXEL_MIN_ALPHA * 255f * ss * ss
+    val cells = FloatArray(outCols * outRows)
+    for (y in 0 until outRows) {
+        for (x in 0 until outCols) {
+            var sum = 0f
+            for (dy in 0 until ss) {
+                for (dx in 0 until ss) {
+                    sum += ((bitmap.getPixel(x * ss + dx, y * ss + dy) ushr 24) and 0xFF)
+                }
+            }
+            cells[y * outCols + x] = if (sum >= threshold) 1f else 0f
         }
     }
     bitmap.recycle()
-    return LedGlyphMatrix(cols, rows, cells)
+    return LedGlyphMatrix(outCols, outRows, cells)
 }
 
 /** 按像素块绘制一行点阵文字；尺寸显式给出，保证滚动行宽度测量准确 */
@@ -2032,9 +2047,9 @@ private fun LedPixelLine(
     val densityValue = density.density
     val stepPx = FxTuning.LED_DOT_STEP_DP * densityValue
     val fontSizePx = fontSize * densityValue
-    // 默认 40sp 时 cell = 4.5dp（背景 9dp 栅格的一半，正好两格对齐）；
-    // 小字号时自动缩小到至少 8 行像素，避免汉字糊成一片。
-    val cellPx = minOf(stepPx / 2f, fontSizePx / FxTuning.LED_GLYPH_MIN_ROWS)
+    // V3.1：默认 40sp 时 cell ≈ 2.2dp，单字至少 18 行灯珠，汉字笔画与内部留白都能分清；
+    // 背景 9dp 灯珠栅格保持原样，文字点阵更细密但仍是清晰的方块像素。
+    val cellPx = minOf(stepPx / 3f, fontSizePx / FxTuning.LED_GLYPH_MIN_ROWS)
         .coerceAtLeast(2f)
     val matrix = remember(line, fontSize, densityValue, fontFamily) {
         rasterizeLedLine(line, fontSizePx, cellPx, fontFamily)
@@ -2045,22 +2060,23 @@ private fun LedPixelLine(
     Canvas(modifier.size(w, h)) {
         val block = cellPx * FxTuning.LED_PIXEL_BLOCK_RATIO
         val pad = (cellPx - block) / 2f
+        val radius = CornerRadius(block * 0.16f)
         for (y in 0 until matrix.rows) {
             for (x in 0 until matrix.cols) {
-                val a = matrix.cells[y * matrix.cols + x]
-                if (a <= FxTuning.LED_PIXEL_MIN_ALPHA) continue
+                if (matrix.cells[y * matrix.cols + x] <= 0f) continue
                 val left = x * cellPx
                 val top = y * cellPx
-                // 淡淡的外溢光晕，再叠实心高亮方块，形成真实 LED 灯珠颗粒
+                // 极淡外溢光晕 + 实心高亮方块，边界干脆不发虚
                 drawRect(
-                    color = color.copy(alpha = 0.16f * a),
+                    color = color.copy(alpha = 0.10f),
                     topLeft = Offset(left, top),
                     size = Size(cellPx, cellPx)
                 )
-                drawRect(
-                    color = color.copy(alpha = (0.58f + 0.42f * a).coerceAtMost(1f)),
+                drawRoundRect(
+                    color = color.copy(alpha = 0.96f),
                     topLeft = Offset(left + pad, top + pad),
-                    size = Size(block, block)
+                    size = Size(block, block),
+                    cornerRadius = radius
                 )
             }
         }
@@ -2712,8 +2728,8 @@ private fun MathDriftPreview() {
     }
 }
 
-/** V2.8 预览：LED 点阵屏（灯珠阵列 + 暖橙红发光分段文字）。 */
-@Preview(name = "V2.8 LED 点阵屏", showBackground = true, widthDp = 360, heightDp = 220)
+/** V3.1 预览：LED 点阵屏（灯珠阵列 + 18 行二值化像素块文字）。 */
+@Preview(name = "V3.1 LED 点阵屏", showBackground = true, widthDp = 360, heightDp = 220)
 @Composable
 private fun LedDisplayPreview() {
     ShiLiTheme {

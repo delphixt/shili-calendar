@@ -1,6 +1,13 @@
 /*
- * WidgetPinHelper.kt —— 从 App 内请求把「时历倒计时」小部件添加到桌面（V3.0：HyperOS 权限引导 + 诊断）
+ * WidgetPinHelper.kt —— 从 App 内请求把「时历倒计时」小部件添加到桌面（V3.1：尺寸可选，默认 3×3）
  * ============================================================================
+ * V3.1 真机反馈与方案：
+ *   V3.0 已能弹出系统确认框，但 requestPinAppWidget 固定指向 2×2 的
+ *   CountdownWidgetReceiver，且 Android API 没有「Pin 时传尺寸」的参数。
+ *   V2.8 起本 App 已为四档尺寸各注册一个独立 AppWidgetProvider（各自声明
+ *   targetCellWidth/Height），因此把目标 ComponentName 切到对应 Provider，
+ *   即可真正「按所选尺寸发起 Pin」；默认选中 3×3（用户要求不能选尺寸时默认 3×3）。
+ *
  * 真机证据链（V2.6 ~ V2.9 逐轮收敛）：
  *   V2.5  miuiWidget=true → 「正在努力适配中」/ 桌面找不到 App，已废弃。
  *   V2.6  去掉 MIUI 专有路线，改回标准原生 AppWidget；Pin 仍无确认框。
@@ -42,6 +49,25 @@ import com.shili.calendar.MainActivity
 
 /** 小米 / HyperOS 的 OP_INSTALL_SHORTCUT（权限管理显示为「桌面快捷方式」） */
 private const val MIUI_OP_CREATE_SHORTCUT = 10017
+
+/**
+ * 可添加的四档小部件尺寸。每档对应一个独立 AppWidgetProvider，
+ * provider XML 中的 targetCellWidth / targetCellHeight 决定桌面默认放置格数。
+ * 教学注释：requestPinAppWidget 本身不能传宽高，切换 Provider 是选择初始尺寸的标准做法。
+ */
+enum class WidgetSize(
+    val label: String,
+    val description: String,
+    val receiverClass: Class<*>
+) {
+    SIZE_3X3("3×3 正方形（推荐）", "信息最多，默认推荐", CountdownWidget3x3Receiver::class.java),
+    SIZE_2X2("2×2 正方形", "最省桌面空间", CountdownWidgetReceiver::class.java),
+    SIZE_3X2("3×2 横向", "单行横向布局", CountdownWidget3x2Receiver::class.java),
+    SIZE_4X3("4×3 横向大", "宽屏显示更多条目", CountdownWidget4x3Receiver::class.java)
+}
+
+/** V3.1：默认添加 3×3（用户要求：若无法选择尺寸则默认 3×3） */
+val DEFAULT_WIDGET_SIZE: WidgetSize = WidgetSize.SIZE_3X3
 
 /** 小部件添加请求结果：用于 App 内给出准确的引导与真机诊断 */
 data class PinResult(
@@ -150,13 +176,17 @@ object WidgetPinHelper {
     }
 
     /**
-     * 向桌面请求添加小部件；返回 [PinResult] 描述请求是否被桌面接受。
+     * 向桌面请求添加指定尺寸的小部件；返回 [PinResult] 描述请求是否被桌面接受。
+     * V3.1：size 映射到对应 Provider 的 ComponentName（默认 3×3）；
      * 与 FadCam 可正常弹窗的实现逐字对齐：
      * Activity 类型 successCallback（无 extra、无启动 flag）+ extras=null。
      */
-    fun requestPin(context: Context): PinResult {
+    fun requestPin(
+        context: Context,
+        size: WidgetSize = DEFAULT_WIDGET_SIZE
+    ): PinResult {
         val permissionOk = hasHomeShortcutPermission(context)
-        val diag = diagnostics(context)
+        val diag = diagnostics(context) + " · 目标尺寸=${size.label}"
         if (!isSupported(context)) {
             return PinResult(
                 false,
@@ -166,7 +196,7 @@ object WidgetPinHelper {
             )
         }
         val manager = AppWidgetManager.getInstance(context)
-        val provider = ComponentName(context, CountdownWidgetReceiver::class.java)
+        val provider = ComponentName(context, size.receiverClass)
         // V3.0：保持与 FadCam 逐字一致的 PendingIntent 构造，避免 HyperOS 回调校验失败
         val success = PendingIntent.getActivity(
             context,
@@ -181,7 +211,7 @@ object WidgetPinHelper {
         return if (accepted) {
             PinResult(
                 true,
-                "已向桌面发起添加请求，请在系统弹窗中确认",
+                "已向桌面发起「${size.label}」添加请求，请在系统弹窗中确认",
                 suggestPermission = !permissionOk,
                 diagnostics = "$diag · requestPinAppWidget=true"
             )

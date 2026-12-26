@@ -27,8 +27,10 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.shili.calendar.data.settings.AppSettings
 import com.shili.calendar.ui.theme.ShiLiTheme
 import com.shili.calendar.util.SettingsVmFactory
+import com.shili.calendar.widget.DEFAULT_WIDGET_SIZE
 import com.shili.calendar.widget.PinResult
 import com.shili.calendar.widget.WidgetPinHelper
+import com.shili.calendar.widget.WidgetSize
 import com.shili.calendar.widget.requestWidgetRefresh
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.TextButton
@@ -42,15 +44,16 @@ fun SettingsScreen(
     val vm: SettingsViewModel = viewModel(factory = vmFactory())
     val settings by vm.settings.collectAsState()
     val context = LocalContext.current
-    // V3.0：小米 / HyperOS 先做「桌面快捷方式」权限预引导，再发系统 Pin 请求；
-    // 并保留结果引导框（含真机诊断信息），用于拒绝/静默失败时提供手动路径。
+    // V3.1：权限预引导 → 尺寸选择（默认 3×3）→ 系统 Pin 请求 → 结果引导框
     var pinResult by remember { mutableStateOf<PinResult?>(null) }
     var showPreGuide by remember { mutableStateOf(false) }
+    var showSizePicker by remember { mutableStateOf(false) }
+    var selectedSize by remember { mutableStateOf(DEFAULT_WIDGET_SIZE) }
 
-    val firePinRequest = {
+    val firePinRequest: (WidgetSize) -> Unit = { size ->
         // V2.7 对齐 FadCam：延迟 300ms 再发系统请求，避免界面切换与系统确认框抢焦点。
         android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
-            pinResult = WidgetPinHelper.requestPin(context)
+            pinResult = WidgetPinHelper.requestPin(context, size)
         }, 300L)
     }
 
@@ -62,11 +65,11 @@ fun SettingsScreen(
         onShowExpired = { vm.setShowExpired(it) },
         onAddWidget = {
             // HyperOS 实机证据：AppOps 10017（桌面快捷方式）被拒绝时，requestPinAppWidget 静默失败。
-            // 若未读到明确「已允许」，先弹权限预引导，用户开启后点「继续添加」。
+            // 若未读到明确「已允许」，先弹权限预引导，用户开启后进入尺寸选择。
             if (WidgetPinHelper.isXiaomi() && !WidgetPinHelper.hasHomeShortcutPermission(context)) {
                 showPreGuide = true
             } else {
-                firePinRequest()
+                showSizePicker = true
             }
         },
         onRefreshWidget = { requestWidgetRefresh(context) },
@@ -81,7 +84,19 @@ fun SettingsScreen(
             onOpenPermission = { WidgetPinHelper.openShortcutPermissionSettings(context) },
             onContinue = {
                 showPreGuide = false
-                firePinRequest()
+                showSizePicker = true
+            }
+        )
+    }
+
+    if (showSizePicker) {
+        WidgetSizePickerDialog(
+            selected = selectedSize,
+            onSelect = { selectedSize = it },
+            onDismiss = { showSizePicker = false },
+            onConfirm = {
+                showSizePicker = false
+                firePinRequest(selectedSize)
             }
         )
     }
@@ -93,6 +108,52 @@ fun SettingsScreen(
             onOpenPermission = { WidgetPinHelper.openShortcutPermissionSettings(context) }
         )
     }
+}
+
+/**
+ * V3.1 小部件尺寸选择弹窗：默认选中 3×3。
+ * Android 的 requestPinAppWidget 不能直接传宽高，这里切换目标 AppWidgetProvider，
+ * 由对应 provider XML 的 targetCellWidth/Height 决定桌面初始格数。
+ */
+@Composable
+private fun WidgetSizePickerDialog(
+    selected: WidgetSize,
+    onSelect: (WidgetSize) -> Unit,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("选择小部件尺寸") },
+        text = {
+            Column {
+                Text(
+                    "默认 3×3；点确认后由系统弹出添加确认框。放置后仍可拖动边角缩放。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(bottom = 8.dp)
+                )
+                WidgetSize.entries.forEach { size ->
+                    Row(
+                        Modifier.fillMaxWidth().clickable { onSelect(size) }.padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        RadioButton(selected = selected == size, onClick = { onSelect(size) })
+                        Column(Modifier.padding(start = 6.dp)) {
+                            Text(size.label, style = MaterialTheme.typography.bodyMedium)
+                            Text(
+                                size.description,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onConfirm) { Text("添加到桌面") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } }
+    )
 }
 
 /** V3.0 小米 / HyperOS 权限预引导：AppOps 10017 被拒时 requestPinAppWidget 会静默失败 */
@@ -150,6 +211,20 @@ private fun WidgetPinGuideDialog(
             { TextButton(onClick = { onOpenPermission(); onDismiss() }) { Text("开启快捷方式权限") } }
         } else null
     )
+}
+
+/** 设计期预览：小部件尺寸选择弹窗（默认 3×3） */
+@Preview(name = "小部件尺寸选择弹窗", showBackground = true)
+@Composable
+private fun WidgetSizePickerDialogPreview() {
+    ShiLiTheme {
+        WidgetSizePickerDialog(
+            selected = DEFAULT_WIDGET_SIZE,
+            onSelect = {},
+            onDismiss = {},
+            onConfirm = {}
+        )
+    }
 }
 
 /** 设计期预览：添加小部件引导弹窗（HyperOS 权限引导态） */
@@ -234,13 +309,13 @@ private fun SettingsBody(
         Text("桌面小部件", style = MaterialTheme.typography.titleMedium)
         SettingsEntry(
             title = "向桌面添加倒计时小部件",
-            subtitle = "小米/HyperOS 先引导开启「桌面快捷方式」权限，再弹系统确认框",
+            subtitle = "可选 2×2 / 3×2 / 3×3 / 4×3（默认 3×3）；小米/HyperOS 先引导权限",
             onClick = onAddWidget
         )
         SettingsRowDivider()
         Text(
             "· 主题跟随APP实时变化。\n" +
-                "· 小部件提供「倒计时 2×2 / 3×2 / 3×3 / 4×3」四种默认尺寸，放置后可拖动边角自由缩放。\n" +
+                "· 点上方入口可先选尺寸（默认 3×3），再由系统弹确认框；四档「倒计时 2×2 / 3×2 / 3×3 / 4×3」放置后也可拖动边角缩放。\n" +
                 "· 自动刷新：系统每 30 分钟 + 每日零点 + App 内改动即时同步，无需常驻后台服务。\n" +
                 "· 手动刷新：点小部件右上角「↻」立即更新（国产 ROM 冻结后台时可用）。\n" +
                 "· 点小部件空白处打开倒计时首页；点某一条会在APP定位并高亮该条目。",
@@ -304,7 +379,7 @@ private fun SettingsEntryPreview() {
         Column(Modifier.padding(16.dp)) {
             SettingsEntry("主题模式", "跟随系统 / 浅色 / 深色") {}
             SettingsRowDivider()
-            SettingsEntry("向桌面添加倒计时小部件", "系统确认框，无需权限") {}
+            SettingsEntry("向桌面添加倒计时小部件", "可选尺寸，默认 3×3") {}
             SettingsRowDivider()
             SettingsEntry("帮助与说明", "查看各功能用法与历法口径") {}
         }
