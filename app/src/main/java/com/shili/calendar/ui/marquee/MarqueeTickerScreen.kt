@@ -25,8 +25,8 @@ import android.app.Activity
 import android.graphics.Bitmap
 import android.graphics.Canvas as AndroidCanvas
 import android.graphics.Paint
-import android.graphics.TextPaint
 import android.graphics.Typeface
+import android.text.TextPaint
 import android.view.WindowManager
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.EaseInOutCubic
@@ -2040,8 +2040,8 @@ private fun LedPixelLine(
         rasterizeLedLine(line, fontSizePx, cellPx, fontFamily)
     }
     val cellDp = (cellPx / densityValue).dp
-    val w = matrix.cols * cellDp
-    val h = matrix.rows * cellDp
+    val w = cellDp * matrix.cols
+    val h = cellDp * matrix.rows
     Canvas(modifier.size(w, h)) {
         val block = cellPx * FxTuning.LED_PIXEL_BLOCK_RATIO
         val pad = (cellPx - block) / 2f
