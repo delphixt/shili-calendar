@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  countdown_widget_3x3.xml —— 3×3 正方形小部件（V2.8 新增）
+  targetCellWidth/Height 决定默认单元格数；resizeMode="none" 固定尺寸；
+  同时提供 previewLayout 与 previewImage，兼容 Android 12+ 与国产 ROM 预览。
+-->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:description="@string/widget_description"
+    android:initialLayout="@layout/glance_default_loading_layout"
+    android:minHeight="180dp"
+    android:minWidth="180dp"
+    android:previewImage="@drawable/widget_preview"
+    android:previewLayout="@layout/widget_preview"
+    android:resizeMode="none"
+    android:targetCellHeight="3"
+    android:targetCellWidth="3"
+    android:updatePeriodMillis="1800000"
+    android:widgetCategory="home_screen" />

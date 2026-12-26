@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
   countdown_widget_info.xml —— 2×2 正方形小部件（保留旧组件名，兼容已添加到桌面的实例）
-  V2.7：仅提供 2×2 与 3×2 两档固定尺寸，resizeMode="none" 禁止拉伸为其他尺寸；
+  V2.8：提供 2×2 / 3×2 / 3×3 / 4×3 四档固定尺寸，resizeMode="none" 禁止拉伸为其他尺寸；
   同时提供 previewLayout（Android 12+）与 previewImage（兼容国产 ROM 预览缩略图）。
 -->
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"

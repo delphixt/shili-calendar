@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  countdown_widget_3x2.xml —— 3×2 横向小部件（V2.7 仅保留 2×2 与 3×2 两档）
+  countdown_widget_3x2.xml —— 3×2 横向小部件（V2.8 提供 2×2 / 3×2 / 3×3 / 4×3 四档）
   targetCellWidth/Height 决定默认单元格数；resizeMode="none" 禁止拉伸为其他尺寸；
   同时提供 previewLayout 与 previewImage，兼容 Android 12+ 与国产 ROM 预览。
 -->

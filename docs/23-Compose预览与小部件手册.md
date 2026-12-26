@@ -1,4 +1,4 @@
-# Compose 预览与小部件手册（V2.2）
+# Compose 预览与小部件手册（V2.8）
 
 本手册回答三个问题：**每个控件/部件/界面有没有设计期预览、它在哪个文件、怎么改位置/尺寸/效果；Android Studio 里怎么操作**。
 
@@ -15,7 +15,7 @@
 
 ---
 
-## 二、全部预览清单（作用 / 文件 / 修改入口；V2.3 共 35 个）
+## 二、全部预览清单（作用 / 文件 / 修改入口；V2.8 共 39 个）
 
 | 预览名称 | 作用 | 所在文件 | 改位置 / 尺寸 / 效果的位置 |
 |---|---|---|---|
@@ -41,15 +41,16 @@
 | V1.9 打字机文字 | 逐字速度、光标宽度/颜色 | 同上 | `TypewriterText` + `FxTuning.TYPEWRITER_*` |
 | V2.1 补间律动背景 | 不规则多边形→规则花环 | 同上 | `FullscreenEffect` `"TWEEN"` + `FxTuning.TWEEN_*` |
 | V2.1 烟花绽放 | 升空弹/爆裂/火花/爆闪 | 同上 | `FireworksEngine` + `FxTuning.FIREWORK_*` |
+| V2.8 数学公式飘动 | 由远及近微放大飘动的公式/符号/计算式，文字仍渐变 | 同上 | `MathDriftBackground` + `MATH_FORMULAS` + `FxTuning.MATH_BASE_SP` |
+| V2.8 LED 点阵屏 | 灯珠阵列 + 暖橙红发光分段文字 + 扫描线 | 同上 | `BackdropLayer("LED_DISPLAY")` + `TickerText("LED_DISPLAY")` + `FxTuning.LED_DOT_STEP_DP` |
 | 倒计时卡片（小部件跳转高亮） | 高亮描边状态（点小部件条目定位后） | `ui/countdown/CountdownScreen.kt` | `EventCard` 的 `border = BorderStroke(2.dp, baseColor)` 与 `CountdownRoute` 的 `highlightEventId` |
 | 设置页（含桌面小部件入口） | 整页设置与添加/刷新小部件说明 | `ui/settings/SettingsScreen.kt` | 纯 UI 子组件 `SettingsBody`（主题 Chip、添加入口、刷新说明） |
 | 设置条目（含添加小部件） | 列表条目样式 | `ui/settings/SettingsScreen.kt` | `SettingsEntry` 的 padding 与 `SettingsRowDivider` |
 | V2.3 静态不滚动文字 | 字幕静态全显（自动换行） | `ui/marquee/MarqueeTickerScreen.kt` | `TickerText(static = true)` / `ReadableText(static = true)` + `marqueeStatic` 开关 |
 | 小部件 2×2 深色 / 2×2 浅色 | 最小正方形，深浅主题对比 | `widget/CountdownGlanceWidget.kt` | `WidgetPreviewFrame(150, 110, darkTheme)` → `planFor` / `WidgetPalette` |
-| 小部件 3×2 / 4×2 横向 | 横向矮 / 横向宽 | 同上 | `WidgetPreviewFrame(220/320, 110)` |
-| 小部件 2×3 / 2×4 竖向 | 竖向 / 竖向长 | 同上 | `WidgetPreviewFrame(150, 180/260)` |
-| 小部件 3×3 / 4×4 正方形 | 正方形 / 大正方形 | 同上 | `WidgetPreviewFrame(220, 180)` / `(320, 260)` |
-| 小部件 4×3 横向大 | 横向大尺寸 | 同上 | `WidgetPreviewFrame(320, 180)` |
+| 小部件 3×2 横向 / 3×2 浅色 | 横向矮 | 同上 | `WidgetPreviewFrame(220, 110)` |
+| 小部件 3×3 正方形 | 正方形 | 同上 | `WidgetPreviewFrame(220, 180)` |
+| 小部件 4×3 横向大 | 横向大尺寸 | 同上 | `WidgetPreviewFrame(300, 180)` |
 
 > 全部特效数值集中在 `MarqueeTickerScreen.kt` 的 `private object FxTuning`，逐项参数含义见 `docs/20-V2.1参数修改指南.md`。
 
@@ -59,10 +60,10 @@
 
 | 想改什么 | 改哪里 |
 |---|---|
-| 位置/初始尺寸（仅 2×2、3×2 两档） | `AndroidManifest.xml` 中 2 个独立 label（「倒计时 2×2」「倒计时 3×2」）的标准原生 receiver，分别指向 `res/xml/countdown_widget_info.xml` 与 `countdown_widget_3x2.xml`；`targetCellWidth/Height` 控默认格数、`resizeMode="none"` 禁止拉伸为其他尺寸、`previewLayout=@layout/widget_preview` + `previewImage=@drawable/widget_preview` 控选择器预览。V2.6 起不声明 `miuiWidget`（详见 `docs/28`、`docs/29`） |
+| 位置/初始尺寸（V2.8：2×2 / 3×2 / 3×3 / 4×3 四档） | `AndroidManifest.xml` 中 4 个独立 label 的标准原生 receiver，分别指向 `res/xml/countdown_widget_info.xml`、`countdown_widget_3x2.xml`、`countdown_widget_3x3.xml`、`countdown_widget_4x3.xml`；`targetCellWidth/Height` 控默认格数、`resizeMode="none"` 禁止拉伸为其他尺寸、`previewLayout=@layout/widget_preview` + `previewImage=@drawable/widget_preview` 控选择器预览。V2.6 起不声明 `miuiWidget`（详见 `docs/28`、`docs/29`、`docs/31`） |
 | 各尺寸显示几条 / 底部空白 | `widget/CountdownGlanceWidget.kt` `SizeMode.Exact`（真实尺寸）+ `planFor(DpSize)` 按真实高度反推 2~9 条 + 条目容器/每行 `defaultWeight()` 均匀撑满高度；详见 `docs/27` |
 | 字号/颜色/间距 | `CountdownWidgetContent` 与 `WidgetRow` 的 `GlanceTextStyle`、`padding`、`background`；配色在 `WidgetCountdownData.kt` `WidgetPalette.DARK/LIGHT`；同步改 `WidgetPreviewFrame` 让预览一致 |
-| 刷新（自动 + 手动） | 两档 XML 的 `updatePeriodMillis=1800000`；`widget/WidgetRefreshAlarm.kt` `requestWidgetRefresh()` 遍历 2 个 Provider、`forceUpdateAllWidgets()` / `RefreshWidgetActionCallback` / `WIDGET_REFRESH_TICK`；手动刷新按钮在 `CountdownWidgetContent` 右上角 ↻ |
+| 刷新（自动 + 手动） | 四档 XML 的 `updatePeriodMillis=1800000`；`widget/WidgetRefreshAlarm.kt` `requestWidgetRefresh()` 遍历 4 个 Provider（`WIDGET_RECEIVER_CLASSES`）、`forceUpdateAllWidgets()` / `RefreshWidgetActionCallback` / `WIDGET_REFRESH_TICK`；手动刷新按钮在 `CountdownWidgetContent` 右上角 ↻ |
 | 显示内容（按天） | `widget/WidgetCountdownData.kt` `formatDayRemaining()`（V2.3 去掉时分秒） |
 | 点击跳转目标 | `CountdownGlanceWidget.kt` 根节点 `openCountdown`（点空白直达倒计时首页）与 `WidgetRow.clickAction`（带 `EXTRA_EVENT_ID`）；`CountdownScreen.kt` `CountdownRoute` 滚动并高亮对应条目 |
 | 添加小部件 | `ui/settings/SettingsScreen.kt`「向桌面添加倒计时小部件」→ `widget/WidgetPinHelper.kt`（V2.7：对齐 FadCam 的 `requestPinAppWidget(provider, null, Activity PendingIntent)` + 延迟 300ms + HyperOS AppOps 10017 权限检测与直达；仅失败时弹 `WidgetPinGuideDialog`；小米手动路径为「桌面双指捏合 → 小部件 → 右上角搜索 → 底部『安卓原生小部件』→ 时历」） |
@@ -70,10 +71,10 @@
 
 ### 小部件设计期预览说明
 Android 桌面小部件运行时由系统 `RemoteViews` 渲染，不能直接把 `@Composable` 画到桌面上；
-因此 `widget/CountdownGlanceWidget.kt` 内提供了 **4 个标准 Compose `@Preview`**（`WidgetPreviewFrame`，覆盖 2×2 深/浅与 3×2 深/浅），
+因此 `widget/CountdownGlanceWidget.kt` 内提供了 **6 个标准 Compose `@Preview`**（`WidgetPreviewFrame`，覆盖 2×2 深/浅、3×2 深/浅、3×3、4×3），
 另有 `ui/settings/SettingsScreen.kt` 的「添加小部件引导弹窗」预览，在 Android Studio 的 Design/Split 视图中直接可见。
 如需在真实桌面验证，可在设置页点「向桌面添加倒计时小部件」打开系统确认框，
-或桌面双指捏合 → 小部件 → 右上角搜索「时历」→ 底部「安卓原生小部件」→ 选 2×2 或 3×2；
+或桌面双指捏合 → 小部件 → 右上角搜索「时历」→ 底部「安卓原生小部件」→ 选 2×2 / 3×2 / 3×3 / 4×3；
 右上角 ↻ 可随时手动刷新，自动刷新机制见 `docs/25` 与 `docs/27`。
 
 ---

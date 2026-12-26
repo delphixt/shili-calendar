@@ -34,7 +34,7 @@
             </intent-filter>
         </activity>
 
-        <!-- V2.7 桌面小部件：仅保留 2×2 与 3×2 两档标准 Android 原生 AppWidget，禁止拉伸为其他尺寸 -->
+        <!-- V2.8 桌面小部件：提供 2×2 / 3×2 / 3×3 / 4×3 四档标准 Android 原生 AppWidget，禁止拉伸为其他尺寸 -->
         <receiver
             android:name=".widget.CountdownWidgetReceiver"
             android:exported="true"
@@ -57,6 +57,30 @@
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/countdown_widget_3x2" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.CountdownWidget3x3Receiver"
+            android:exported="true"
+            android:label="@string/widget_name_3x3">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/countdown_widget_3x3" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.CountdownWidget4x3Receiver"
+            android:exported="true"
+            android:label="@string/widget_name_4x3">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/countdown_widget_4x3" />
         </receiver>
 
         <!-- 开机后重新注册小部件每日零点刷新闹钟并立即刷新一次 -->

@@ -14,7 +14,7 @@
  *   3) 调用时机：FadCam 在界面弹层关闭后 postDelayed(300ms) 再发请求，
  *      避免本 App 的弹窗/状态切换与系统确认框抢焦点。V2.7 设置页同步采用。
  *   4) provider 资源：FadCam 同时提供 previewLayout 与 previewImage，
- *      V2.7 为两档 provider 补充 previewImage。
+ *      V2.7 起为各档 provider 补充 previewImage，V2.8 提供四档尺寸。
  *
  * 权限结论：
  *   应用内添加不需要申请任何运行时权限，也不使用系统签名级 BIND_APPWIDGET；

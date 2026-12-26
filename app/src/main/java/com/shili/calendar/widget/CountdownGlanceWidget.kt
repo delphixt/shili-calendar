@@ -3,7 +3,7 @@
  * ============================================================================
  * V2.3 需求落地对照：
  *   1 字号放大：标题 14sp、剩余 13sp、日期 10sp、顶部 13sp（V2.2 为 10/9/8/11sp）。
- *   2 多尺寸：V2.7 按用户要求收敛为 2×2 与 3×2 两档固定尺寸（SizeMode.Exact），
+ *   2 多尺寸：V2.8 按用户真机要求提供 2×2 / 3×2 / 3×3 / 4×3 四档固定尺寸（SizeMode.Exact），
  *     按系统给出的真实尺寸反推条目数与行权重。
  *   3 主题跟随：summary.darkTheme 由 App 的 themeMode 决定，切换 LIGHT/DARK 即变色。
  *   5 点击空白处/标题：直接打开 App 倒计时界面（无事件 ID）。
@@ -407,3 +407,11 @@ private fun WidgetPreview3x2() = WidgetPreviewFrame(220, 110, darkTheme = true)
 @Preview(name = "小部件 3×2 浅色", showBackground = true, widthDp = 220, heightDp = 110)
 @Composable
 private fun WidgetPreview3x2Light() = WidgetPreviewFrame(220, 110, darkTheme = false)
+
+@Preview(name = "小部件 3×3 正方形", showBackground = true, widthDp = 220, heightDp = 180)
+@Composable
+private fun WidgetPreview3x3() = WidgetPreviewFrame(220, 180, darkTheme = true)
+
+@Preview(name = "小部件 4×3 横向大", showBackground = true, widthDp = 300, heightDp = 180)
+@Composable
+private fun WidgetPreview4x3() = WidgetPreviewFrame(300, 180, darkTheme = false)

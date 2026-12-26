@@ -105,6 +105,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.pow
@@ -131,12 +132,14 @@ private val EFFECTS = listOf(
     "HUE_CYCLE" to "动态色相渐变（桌面时钟风格）",
     "AURORA" to "极光全色域（光斑）", "NEBULA" to "深空星云（线性渐变）",
     "OCEAN" to "碧海流光（扫描渐变）", "SUNSET" to "落日余晖（径向渐变）",
-    "MATRIX_RAIN" to "黑客代码雨（全屏）", "NEON_GRID" to "霓虹矩阵光晕（全屏）",
+    "MATRIX_RAIN" to "黑客代码雨（全屏）",
+    // V2.8：矩阵雨背景前移到黑客代码雨之后、粒子星爆之前
+    "MATRIX_RAIN_BG" to "矩阵雨背景（全屏）",
     "PARTICLE" to "粒子星爆（全屏）", "TWEEN" to "补间律动（全屏）",
     // V1.7 新增 6 个参考 yuemiu 组件的全屏背景特效
     "MESH_GRADIENT" to "动态网格渐变（全屏）", "AURORA_BG" to "极光背景（全屏）",
     "BUBBLE_BG" to "气泡背景（全屏）", "PARTICLES_BG" to "Canvas 粒子（全屏）",
-    "FLOW_BG" to "渐变流动背景（全屏）", "MATRIX_RAIN_BG" to "矩阵雨背景（全屏）",
+    "FLOW_BG" to "渐变流动背景（全屏）",
     // V1.8 新增 3 个文字特效（文字本身即主角，背景为动态色相呼吸灯）
     "TEXT_3D" to "3D 立体文字 + 呼吸灯（全屏）",
     "TYPEWRITER" to "打字机文字 + 呼吸（全屏）",
@@ -144,20 +147,23 @@ private val EFFECTS = listOf(
     // V1.9 新增：时间作为背景水印 + 呼吸版
     "TIME_BG_BREATH" to "呼吸时间背景（全屏）",
     // V2.1 新增：烟花绽放（一个接一个，间隔不固定）
-    "FIREWORK" to "烟花绽放（全屏）"
+    "FIREWORK" to "烟花绽放（全屏）",
+    // V2.8 新增：数学公式飘动 / LED 点阵屏
+    "MATH_DRIFT" to "数学公式飘动（全屏）",
+    "LED_DISPLAY" to "LED 点阵屏（全屏）"
 )
 
-/** 需要全屏特效层的效果（V2.1 追加烟花） */
+/** 需要全屏特效层的效果（V2.8 追加数学公式飘动；LED 点阵屏走固定暖色梯度，不在此集合） */
 private val FULLSCREEN_EFFECTS = setOf(
     "AURORA", "NEBULA", "OCEAN", "SUNSET", "MATRIX_RAIN", "NEON_GRID", "PARTICLE", "TWEEN", "HUE_CYCLE",
     "MESH_GRADIENT", "AURORA_BG", "BUBBLE_BG", "PARTICLES_BG", "FLOW_BG", "MATRIX_RAIN_BG",
-    "TEXT_3D", "TYPEWRITER", "TIME_BG", "TIME_BG_BREATH", "FIREWORK"
+    "TEXT_3D", "TYPEWRITER", "TIME_BG", "TIME_BG_BREATH", "FIREWORK", "MATH_DRIFT"
 )
-/** 四种渐变背景 + 粒子/补间/代码雨 + V1.7 六个 + V1.8 三个 + V1.9 呼吸时间 + V2.1 烟花：文字强制带阴影 */
+/** 四种渐变背景 + 粒子/补间/代码雨 + V1.7 六个 + V1.8 三个 + V1.9 呼吸时间 + V2.1 烟花 + V2.8 两个：文字强制带阴影 */
 private val SHADOW_EFFECTS = setOf(
     "AURORA", "NEBULA", "OCEAN", "SUNSET", "PARTICLE", "TWEEN", "MATRIX_RAIN", "NEON_GRID",
     "MESH_GRADIENT", "AURORA_BG", "BUBBLE_BG", "PARTICLES_BG", "FLOW_BG", "MATRIX_RAIN_BG",
-    "TEXT_3D", "TYPEWRITER", "TIME_BG", "TIME_BG_BREATH", "FIREWORK"
+    "TEXT_3D", "TYPEWRITER", "TIME_BG", "TIME_BG_BREATH", "FIREWORK", "MATH_DRIFT", "LED_DISPLAY"
 )
 /**
  * V1.8 矩阵雨背景：用户指定字符集（去掉 I/L/O/U/V/W 等易混淆字符与全部日文假名）。
@@ -188,14 +194,20 @@ private object FxTuning {
     const val CANVAS_PARTICLE_LINK_RATIO = 0.30f // 连线距离＝短边×此比例
     const val CANVAS_PARTICLE_PERIOD_MS = 36000  // 往返周期 ms：越大越慢（V2.2 再放慢）
 
-    // ---- 矩阵雨背景 MATRIX_RAIN_BG ----
+    // ---- 矩阵雨背景 MATRIX_RAIN_BG（V2.8：字号 20，横/纵间距由实测字宽/字高派生，纵向略小）----
     const val MATRIX_FPS = 12f                 // 下落速度（每秒推进行数基准）
-    const val MATRIX_FONT_SP = 26f             // 字符大小 sp
-    const val MATRIX_COL_GAP = 1.55f           // 横向字符间距＝实测字宽×此倍数
-    const val MATRIX_ROW_GAP = 1.35f           // 纵向字符间距＝实测字高×此倍数
+    const val MATRIX_FONT_SP = 20f             // 字符大小 sp
+    const val MATRIX_COL_GAP = 1.50f           // 横向字符间距＝实测字宽×此倍数
+    const val MATRIX_ROW_GAP = 1.05f           // 纵向字符间距＝实测字高×此倍数（比横向略小）
     const val MATRIX_TRAIL_LEN = 16            // 拖尾长度（格数）
     const val MATRIX_SPEED_BASE = 0.22f        // 每列速度基准（行/帧）
     const val MATRIX_SPEED_STEP = 0.045f       // 每列速度差
+
+    // ---- 数学公式飘动 MATH_DRIFT（V2.8 新增）----
+    const val MATH_BASE_SP = 22f               // 公式基准字号 sp（再乘以 0.78~1.20 实现微放大）
+
+    // ---- LED 点阵屏 LED_DISPLAY（V2.8 新增）----
+    const val LED_DOT_STEP_DP = 6f             // 灯珠栅格间距 dp（越小越细腻）
 
     // ---- 3D 立体文字 TEXT_3D ----
     const val TEXT_3D_LAYERS = 14              // 立体深度（堆叠层数，V2.2 强化厚度）
@@ -417,7 +429,7 @@ fun MarqueeTickerScreen(
         else if (isLightBg) Color.Black.copy(alpha = 0.55f)
         else Color.White.copy(alpha = 0.9f)
     // 无任何"传送带"底板：所有动态/全屏特效都不画底板
-    val plateColor = if (dynamicEnabled || isMatrixRain) null
+    val plateColor = if (dynamicEnabled || isMatrixRain || settings.marqueeEffect == "LED_DISPLAY") null
                      else if (isLightBg) Color.White.copy(alpha = 0.38f) else Color.Black.copy(alpha = 0.38f)
     val useContrastFinal = dynamicEnabled || isMatrixRain || settings.marqueeContrastOutline
 
@@ -639,6 +651,11 @@ private fun BackdropLayer(
     // 不再与其他背景共用无状态 Canvas——否则每帧重算字符必然闪烁。
     if (effect == "MATRIX_RAIN_BG") {
         MatrixRainBackground(modifier)
+        return
+    }
+    // V2.8：数学公式由远及近、微放大、飘动背景（独立有状态组件，与文字渐变层解耦）
+    if (effect == "MATH_DRIFT") {
+        MathDriftBackground(slow, hue, modifier)
         return
     }
     val measurer = rememberTextMeasurer()
@@ -966,6 +983,35 @@ private fun BackdropLayer(
                     ), size = size
                 )
             }
+            "LED_DISPLAY" -> {
+                // V2.8 LED 点阵屏：深黑红面板 + 未点亮灯珠阵列 + 缓慢扫描高光，
+                // 点亮效果由 TickerText 的 LED_DISPLAY 分支在文字上叠暗色圆点栅格实现。
+                drawRect(Color(0xFF080405), size = size)
+                drawRect(
+                    brush = Brush.radialGradient(
+                        listOf(Color(0x331E0605), Color(0x00000000)),
+                        center = Offset(w * 0.5f, h * 0.5f), radius = maxOf(w, h) * 0.75f
+                    ), size = size
+                )
+                val step = FxTuning.LED_DOT_STEP_DP * density
+                val dotR = (step * 0.16f).coerceAtLeast(0.8f)
+                var y = dotR
+                while (y < h) {
+                    var x = dotR
+                    while (x < w) {
+                        drawCircle(Color(0xFF4A110B).copy(alpha = 0.42f), radius = dotR, center = Offset(x, y))
+                        x += step
+                    }
+                    y += step
+                }
+                val scanY = (slow * 1.25f - 0.12f) * h
+                drawRect(
+                    brush = Brush.verticalGradient(
+                        listOf(Color.Transparent, Color(0x26FF6A3D), Color.Transparent)
+                    ),
+                    topLeft = Offset(0f, scanY - h * 0.06f), size = Size(w, h * 0.12f)
+                )
+            }
             "TIME_BG", "TIME_BG_BREATH" -> {
                 // V2.1 需求2/4 重做：
                 // ① 位置稳定：几何（缩放系数 / 行槽宽 / 行高 / 起始 y）全部由「定宽参考串」推算，
@@ -1154,6 +1200,63 @@ private fun MatrixRainBackground(modifier: Modifier = Modifier) {
                     topLeft = Offset(c * cellW, row * cellH)
                 )
             }
+        }
+    }
+}
+
+/**
+ * V2.8 数学公式飘动背景：由远及近、微放大、缓慢飘动的数学公式 / 符号 / 计算式。
+ * 教学注释：
+ *   - 每个公式拥有固定归一化坐标与深度 t=(phase + i/N) % 1；
+ *   - 深度越大 → 字号微放大（0.78~1.20 倍）、向屏幕外扩散、亮度提高；
+ *   - 两端 alpha 由 sin(t·π) 归零，所以 phase 1→0 回绕时肉眼无跳变（无缝循环）。
+ *   - 字幕文字仍由外层 textBrush 承担动态渐变，与本背景层完全独立。
+ */
+private val MATH_FORMULAS = listOf(
+    "E = mc²", "∫ f(x) dx", "a² + b² = c²", "∑ n² = n(n+1)(2n+1)/6",
+    "f'(x) = 2x", "e^{iπ} + 1 = 0", "∇ · E = ρ / ε₀", "Δx · Δp ≥ ℏ/2",
+    "y = ax² + bx + c", "x = (−b ± √Δ) / 2a", "π ≈ 3.1415926",
+    "lim(n→∞) (1+1/n)ⁿ = e", "F = G·m₁m₂ / r²", "λ = h / p",
+    "P(A|B) = P(B|A)P(A)/P(B)", "cos²θ + sin²θ = 1",
+    "√2", "∞", "∂u/∂t", "∑ 1/n² = π²/6"
+)
+
+@Composable
+private fun MathDriftBackground(phase: Float, hue: Float, modifier: Modifier = Modifier) {
+    val measurer = rememberTextMeasurer()
+    Canvas(modifier) {
+        val w = size.width
+        val h = size.height
+        drawRect(
+            brush = Brush.radialGradient(
+                listOf(Color(0xFF0B1430), Color(0xFF03060F)),
+                center = Offset(w * 0.5f, h * 0.5f), radius = maxOf(w, h) * 0.9f
+            ), size = size
+        )
+        val n = MATH_FORMULAS.size
+        for (i in 0 until n) {
+            val t = (phase + i.toFloat() / n) % 1f
+            val fade = sin(t * PI.toFloat()).coerceIn(0f, 1f)
+            if (fade <= 0.01f) continue
+            val scale = 0.78f + 0.42f * t                  // 微放大，不做夸张透视
+            val spread = 0.52f + 0.58f * t                 // 由远及近向外散开
+            val nx = ((i * 37) % 100) / 100f
+            val ny = ((i * 61) % 100) / 100f
+            // 整数圈三角波保证 phase 首尾闭合
+            val swayX = 0.035f * sin(t * 12.566f + i)
+            val swayY = 0.025f * cos(t * 6.283f + i * 1.7f)
+            val cx = w * (0.5f + (nx - 0.5f) * spread + swayX)
+            val cy = h * (0.5f + (ny - 0.5f) * spread + swayY - 0.10f * t)
+            val color = hsv(hue + i * 23f, 0.72f, 0.96f).copy(alpha = (0.12f + 0.44f * fade).coerceAtMost(0.6f))
+            val style = TextStyle(
+                color = color,
+                fontSize = (FxTuning.MATH_BASE_SP * scale).sp,
+                fontFamily = FontFamily.Default,
+                fontWeight = FontWeight.Medium,
+                shadow = Shadow(color = color.copy(alpha = 0.45f), blurRadius = 10f)
+            )
+            val layout = measurer.measure(MATH_FORMULAS[i], style = style)
+            drawText(layout, topLeft = Offset(cx - layout.size.width / 2f, cy - layout.size.height / 2f))
         }
     }
 }
@@ -1680,8 +1783,9 @@ private fun TickerText(
         "AURORA", "NEBULA", "OCEAN", "SUNSET", "PARTICLE", "TWEEN", "NEON_GRID",
         "MESH_GRADIENT", "AURORA_BG", "BUBBLE_BG", "PARTICLES_BG", "FLOW_BG" ->
             Shadow(blurRadius = 14f, offset = Offset(0f, 6f), color = Color.Black.copy(alpha = 0.8f))
-        "TEXT_3D", "TYPEWRITER", "TIME_BG", "TIME_BG_BREATH", "FIREWORK" ->
+        "TEXT_3D", "TYPEWRITER", "TIME_BG", "TIME_BG_BREATH", "FIREWORK", "MATH_DRIFT" ->
             Shadow(blurRadius = 10f, offset = Offset(0f, 4f), color = Color.Black.copy(alpha = 0.7f))
+        "LED_DISPLAY" -> Shadow(blurRadius = 18f, color = Color(0xFFFF5522).copy(alpha = 0.85f))
         else -> Shadow(blurRadius = 0f)
     }
     val base = TextStyle.Default.copy(
@@ -1799,6 +1903,26 @@ private fun TickerText(
                     ),
                     topLeft = Offset(x, 0f), size = Size(size.width * 0.16f, size.height)
                 )
+            },
+            static = static
+        )
+        "LED_DISPLAY" -> ReadableText(
+            text, baseStyle, strokeStyle, plateColor,
+            modifier.drawWithContent {
+                drawContent()
+                // V2.8 LED 点阵分割：用暗色小圆点盖在发光文字上，形成一格格灯珠；
+                // 背景层同间距绘制未点亮灯珠，整体呈现真实 LED 点阵屏质感。
+                val step = FxTuning.LED_DOT_STEP_DP * density
+                val r = (step * 0.22f).coerceAtLeast(0.8f)
+                var y = r
+                while (y < size.height) {
+                    var x = r
+                    while (x < size.width) {
+                        drawCircle(Color(0xFF0A0404).copy(alpha = 0.72f), radius = r, center = Offset(x, y))
+                        x += step
+                    }
+                    y += step
+                }
             },
             static = static
         )
@@ -2062,16 +2186,13 @@ private fun MarqueeSettingsPanel(
         store.setMarqueeContrastOutline(false)
     }
 
-    val currentThemeIndex by remember(settings.marqueeTheme, settings.marqueeEffect) {
-        derivedStateOf {
-            val byId = MARQUEE_THEMES.indexOfFirst { it.id == settings.marqueeTheme }
-            if (byId >= 0) byId else {
-                val byEffect = MARQUEE_THEMES.indexOfFirst { it.effect == settings.marqueeEffect }
-                if (byEffect >= 0) byEffect else 0
-            }
-        }
+    // V2.8 需求4：预置主题只按 marqueeTheme 精确匹配；无匹配则为 -1（全部不选中，也不自动定位）
+    val currentThemeIndex by remember(settings.marqueeTheme) {
+        derivedStateOf { MARQUEE_THEMES.indexOfFirst { it.id == settings.marqueeTheme } }
     }
-    LaunchedEffect(currentThemeIndex) { themeListState.animateScrollToItem(currentThemeIndex) }
+    LaunchedEffect(currentThemeIndex) {
+        if (currentThemeIndex >= 0) themeListState.animateScrollToItem(currentThemeIndex)
+    }
 
     Column(
         Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp).padding(bottom = 24.dp)
@@ -2081,7 +2202,7 @@ private fun MarqueeSettingsPanel(
             IconButton(onClick = onClose) { Icon(Icons.Filled.Close, "关闭") }
         }
 
-        Text("预置主题（极光 / 星云 / 碧海 / 余晖 / 代码雨 / 粒子 / 补间）",
+        Text("预置主题（与特效下拉双向同步；选中特效后若主题不匹配则主题全部不选中）",
             style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 12.dp))
         LazyRow(
             state = themeListState, modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
@@ -2179,6 +2300,7 @@ private fun MarqueeSettingsPanel(
         ExposedDropdownMenuBox(expanded = effectExpanded, onExpandedChange = { effectExpanded = it }) {
             OutlinedTextField(
                 value = effectLabel(settings.marqueeEffect), onValueChange = {}, readOnly = true,
+                label = { Text("特效（不选时为空白）") },
                 trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(effectExpanded) },
                 modifier = Modifier.menuAnchor().fillMaxWidth()
             )
@@ -2186,7 +2308,16 @@ private fun MarqueeSettingsPanel(
                 EFFECTS.forEach { (value, label) ->
                     DropdownMenuItem(
                         text = { Text(label) },
-                        onClick = { scope.launch { store.setMarqueeEffect(value) }; effectExpanded = false }
+                        onClick = {
+                            scope.launch {
+                                // V2.8 需求4：当前预置主题的特效与新特效不一致时清掉主题选中态
+                                val activeThemeEffect = MARQUEE_THEMES
+                                    .firstOrNull { it.id == settings.marqueeTheme }?.effect
+                                if (activeThemeEffect != value) markCustom()
+                                store.setMarqueeEffect(value)
+                            }
+                            effectExpanded = false
+                        }
                     )
                 }
             }
@@ -2227,8 +2358,9 @@ private fun MarqueeSettingsPanel(
 
 private val POSITIONS = listOf("TOP" to "顶部", "CENTER" to "中部", "BOTTOM" to "底部")
 
+/** V2.8 需求4：下拉列表找不到当前特效时返回空串（不误选中「标准滚动」） */
 private fun effectLabel(value: String): String =
-    EFFECTS.firstOrNull { it.first == value }?.second ?: "标准滚动"
+    EFFECTS.firstOrNull { it.first == value }?.second.orEmpty()
 
 @Composable
 private fun SettingSlider(
@@ -2425,6 +2557,45 @@ private fun StaticTickerPreview() {
                 contrastColor = Color.Black.copy(alpha = 0.55f), plateColor = null,
                 static = true
             )
+        }
+    }
+}
+
+/** V2.8 预览：数学公式飘动（由远及近、微放大，文字仍走渐变）。 */
+@Preview(name = "V2.8 数学公式飘动", showBackground = true, widthDp = 360, heightDp = 220)
+@Composable
+private fun MathDriftPreview() {
+    ShiLiTheme {
+        Box(Modifier.fillMaxSize()) {
+            MathDriftBackground(0.35f, 205f, Modifier.fillMaxSize())
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                TickerText(
+                    text = "时历 · 数学公式飘动", fontSize = 28, color = Color(0xFFE0F2FE),
+                    brush = Brush.linearGradient(hueGradient(205f, 4, 30f, 0.85f, 0.95f)),
+                    fontFamily = FontFamily.Default, effect = "MATH_DRIFT", progress = 0f,
+                    contrastColor = Color.Black.copy(alpha = 0.6f), plateColor = null
+                )
+            }
+        }
+    }
+}
+
+/** V2.8 预览：LED 点阵屏（灯珠阵列 + 暖橙红发光分段文字）。 */
+@Preview(name = "V2.8 LED 点阵屏", showBackground = true, widthDp = 360, heightDp = 220)
+@Composable
+private fun LedDisplayPreview() {
+    ShiLiTheme {
+        Box(Modifier.fillMaxSize()) {
+            BackdropLayer("LED_DISPLAY", 16f, 0.4f, emptyList(), modifier = Modifier.fillMaxSize())
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                TickerText(
+                    text = "时历 · LED 点阵屏", fontSize = 30, color = Color(0xFFFF6B35),
+                    brush = Brush.linearGradient(
+                        listOf(Color(0xFFFF3B30), Color(0xFFFF7A29), Color(0xFFFFB300))
+                    ), fontFamily = FontFamily.Monospace, effect = "LED_DISPLAY", progress = 0f,
+                    contrastColor = null, plateColor = null
+                )
+            }
         }
     }
 }

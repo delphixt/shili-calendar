@@ -44,15 +44,8 @@ data class MarqueeTheme(
     val textHuePeriod: Int = 0
 )
 
-/** V1.3 的 8 套基础主题（静态配色，保留） */
+/** V1.3 基础主题（V2.8 按用户要求删除「黑客帝国 MATRIX」预置主题） */
 private val BASE_THEMES = listOf(
-    MarqueeTheme(
-        id = "MATRIX", label = "黑客帝国",
-        textColor = "#39FF14", textColorEnd = "#00E5A8",
-        bgColor = "#000000", bgColorEnd = "#001A0A",
-        fontKeyword = "Mono", effect = "MATRIX", position = "BOTTOM",
-        speed = 100, fontSize = 44, gap = 4
-    ),
     MarqueeTheme(
         id = "CYBER", label = "赛博霓虹",
         textColor = "#FF2BD6", textColorEnd = "#00E5FF",
@@ -169,6 +162,18 @@ private val V16_THEMES = listOf(
         contrastOutline = true,
         hueBase = 125f, hueSpan = 22f, huePeriod = 9700, textHuePeriod = 3900
     ),
+    // ---- 矩阵雨背景（V2.8 前移至黑客代码雨后、粒子星爆前；纯 ASCII，字号 20）----
+    MarqueeTheme(
+        id = "MATRIX_RAIN_BG", label = "矩阵雨背景",
+        textColor = "#00FF41", textColorEnd = "#C8FFD4",
+        bgColor = "#02080A", bgColorEnd = "#000000",
+        fontKeyword = "Mono", effect = "MATRIX_RAIN_BG", position = "CENTER",
+        speed = 60, fontSize = 48, gap = 4,
+        textGradient = "#00FF41|#C8FFD4|#39FF14|#EAFFE4",
+        bgGradient = "",
+        contrastOutline = true,
+        hueBase = 125f, hueSpan = 20f, huePeriod = 9200, textHuePeriod = 3800
+    ),
     // ---- 粒子星爆：参考 Particle 的爆炸粒子，自研 Canvas 粒子系统 ----
     MarqueeTheme(
         id = "PARTICLE", label = "粒子星爆",
@@ -266,18 +271,6 @@ private val V16_THEMES = listOf(
         contrastOutline = true,
         hueBase = 240f, hueSpan = 120f, huePeriod = 10400, textHuePeriod = 4900
     ),
-    // 矩阵雨背景（纯 ASCII）
-    MarqueeTheme(
-        id = "MATRIX_RAIN_BG", label = "矩阵雨背景",
-        textColor = "#00FF41", textColorEnd = "#C8FFD4",
-        bgColor = "#02080A", bgColorEnd = "#000000",
-        fontKeyword = "Mono", effect = "MATRIX_RAIN_BG", position = "CENTER",
-        speed = 60, fontSize = 48, gap = 4,
-        textGradient = "#00FF41|#C8FFD4|#39FF14|#EAFFE4",
-        bgGradient = "",
-        contrastOutline = true,
-        hueBase = 125f, hueSpan = 20f, huePeriod = 9200, textHuePeriod = 3800
-    ),
     // ============ V1.8 新增 3 个文字特效主题 ============
     // 3D 立体文字：多层偏移堆叠 + 背景色相呼吸灯
     MarqueeTheme(
@@ -338,6 +331,29 @@ private val V16_THEMES = listOf(
         bgGradient = "#03040C|#0A0A1E|#120B24",
         contrastOutline = true,
         hueBase = 32f, hueSpan = 40f, huePeriod = 11400, textHuePeriod = 4900
+    ),
+    // V2.8 新增：数学公式飘动——由远及近、微放大、飘动的公式/符号/计算式背景 + 文字渐变
+    MarqueeTheme(
+        id = "MATH_DRIFT", label = "数学公式飘动",
+        textColor = "#E0F2FE", textColorEnd = "#A5F3FC",
+        bgColor = "#03060F", bgColorEnd = "#0B1430",
+        fontKeyword = "Sans", effect = "MATH_DRIFT", position = "CENTER",
+        speed = 52, fontSize = 48, gap = 5,
+        textGradient = "#E0F2FE|#A5F3FC|#C4B5FD|#67E8F9",
+        bgGradient = "#03060F|#0B1430|#0A1030",
+        contrastOutline = true,
+        hueBase = 205f, hueSpan = 95f, huePeriod = 11800, textHuePeriod = 5100
+    ),
+    // V2.8 新增：LED 点阵屏——暗底灯珠阵列 + 暖橙红发光分段文字 + 扫描线
+    MarqueeTheme(
+        id = "LED_DISPLAY", label = "LED 点阵屏",
+        textColor = "#FF6B35", textColorEnd = "#FFD166",
+        bgColor = "#080405", bgColorEnd = "#1A0705",
+        fontKeyword = "Mono", effect = "LED_DISPLAY", position = "CENTER",
+        speed = 65, fontSize = 50, gap = 4,
+        textGradient = "#FF3B30|#FF7A29|#FFB300|#FF3B30",
+        bgGradient = "#080405|#1A0705",
+        contrastOutline = false
     )
 )
 
@@ -364,6 +380,8 @@ fun hueBaseForEffect(effect: String): Float = when (effect) {
     "TIME_BG" -> 215f
     "TIME_BG_BREATH" -> 205f
     "FIREWORK" -> 32f
+    "MATH_DRIFT" -> 205f
+    "LED_DISPLAY" -> 16f
     "HUE_CYCLE" -> -2f  // 特殊值：全色相 0..360 循环一轮（AHK 桌面时钟原版风格）
     else -> -1f
 }
@@ -390,6 +408,8 @@ fun hueSpanForEffect(effect: String): Float = when (effect) {
     "TIME_BG" -> 55f
     "TIME_BG_BREATH" -> 70f
     "FIREWORK" -> 40f
+    "MATH_DRIFT" -> 95f
+    "LED_DISPLAY" -> 12f
     else -> 0f
 }
 
