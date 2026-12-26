@@ -103,6 +103,22 @@ internal fun formatDayRemaining(daysLeft: Long): String = when {
     else -> "已过去 ${-daysLeft} 天"
 }
 
+/**
+ * V2.8.1：把顶部今日摘要拆成「阳历 + 星期」与「农历」两段。
+ * 窄尺寸小部件（如 3×3）单行放不下完整摘要时，分两行显示，避免被 RemotViews 截断。
+ * 例如 "今天 2026-12-26 周六 · 农历丙午年十一月十八"
+ *   -> ("今天 2026-12-26 周六", "农历丙午年十一月十八")
+ */
+internal fun splitTodayText(text: String): Pair<String, String> {
+    val marker = " · "
+    val index = text.indexOf(marker)
+    return if (index > 0) {
+        text.substring(0, index) to text.substring(index + marker.length)
+    } else {
+        text to ""
+    }
+}
+
 /** 根据 App 配置 + 系统深色模式解析小部件是否用深色配色（V2.3 需求3） */
 internal fun resolveWidgetDarkTheme(context: Context, themeMode: String): Boolean = when (themeMode) {
     "DARK" -> true

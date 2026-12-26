@@ -68,6 +68,7 @@
 | 点击跳转目标 | `CountdownGlanceWidget.kt` 根节点 `openCountdown`（点空白直达倒计时首页）与 `WidgetRow.clickAction`（带 `EXTRA_EVENT_ID`）；`CountdownScreen.kt` `CountdownRoute` 滚动并高亮对应条目 |
 | 添加小部件 | `ui/settings/SettingsScreen.kt`「向桌面添加倒计时小部件」→ `widget/WidgetPinHelper.kt`（V2.7：对齐 FadCam 的 `requestPinAppWidget(provider, null, Activity PendingIntent)` + 延迟 300ms + HyperOS AppOps 10017 权限检测与直达；仅失败时弹 `WidgetPinGuideDialog`；小米手动路径为「桌面双指捏合 → 小部件 → 右上角搜索 → 底部『安卓原生小部件』→ 时历」） |
 | 数据来源与主题 | `widget/CountdownGlanceWidget.kt` `provideContent` 内 `collectAsState` 订阅 `settingsDataStore.settings` 与 `eventRepository.allEvents()`，经 `WidgetCountdownData.kt` `buildWidgetSummary()` 派生（V2.4 主题实时同步） |
+| 第二行「今天 + 农历」防截断（V2.8.1） | `planFor()` 用 `estimateTextWidthDp()` 按最坏日期文本（含闰月）估算宽度：够宽则 11sp 单行；不够则 `splitTodayText()` 拆成「今天 YYYY-MM-DD 周X」与「农历…」两行；同时把 `todayHeight` 计入 `headerAndGap` 重算 `maxRows`，与 `WidgetPreviewFrame` 完全一致 |
 
 ### 小部件设计期预览说明
 Android 桌面小部件运行时由系统 `RemoteViews` 渲染，不能直接把 `@Composable` 画到桌面上；

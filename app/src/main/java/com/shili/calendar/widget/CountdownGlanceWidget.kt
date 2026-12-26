@@ -100,29 +100,69 @@ private fun cp(color: Color): ColorProvider = ColorProvider(color)
 
 /**
  * 根据可用宽高推导当前档位的展示策略（纯函数，便于预览与验证）。
- * · compact：高度较小 → 隐藏副信息与日期行，把空间让给放大的标题/剩余天数。
+ * · showToday：高度/宽度足够时显示第二行「今天 + 农历」。
+ * · todaySingleLine / todayFontSizeSp：按估算文字宽度决定整行显示还是拆两行、是否微降字号，
+ *   彻底解决「今天 2026-12-26 周六 · 农历丙午年十一月十八」在 3×3 等窄尺寸下显示不全。
  * · showDate：空间足够 → 每条下方显示解析后的阳历日期。
- * · maxRows：尽量多显示几条，同时避免溢出。
+ * · maxRows：按真实高度反推行数；剩余高度由 defaultWeight() 均摊，不留底部空白。
  */
 private data class WidgetLayoutPlan(
     val showToday: Boolean,
+    val todaySingleLine: Boolean,
+    val todayFontSizeSp: Float,
     val showDate: Boolean,
     val maxRows: Int,
     val padding: androidx.compose.ui.unit.Dp
 )
 
+/** 用于宽度预算的最长预期文本（含闰月 10 字农历，保证各类日期都不截断） */
+private const val WORST_TODAY_TEXT = "今天 2026-12-26 周六 · 农历丙午年闰十一月十八"
+private const val WORST_TODAY_PRIMARY = "今天 2026-12-26 周六"
+private const val WORST_TODAY_LUNAR = "农历丙午年闰十一月十八"
+
+/**
+ * Glance/RemoteViews 无法在组合期测量文字宽度，按字形宽度做保守估算（dp）：
+ * 全角汉字 ≈ 1.02×字号，数字/字母 ≈ 0.58×字号，空格 ≈ 0.30×字号，间隔号 ≈ 0.45×字号。
+ */
+private fun estimateTextWidthDp(text: String, fontSizeSp: Float): Float {
+    var width = 0f
+    for (ch in text) {
+        width += when {
+            ch == ' ' -> fontSizeSp * 0.30f
+            ch == '·' -> fontSizeSp * 0.45f
+            ch.code > 0x2E80 -> fontSizeSp * 1.02f
+            else -> fontSizeSp * 0.58f
+        }
+    }
+    return width
+}
+
 private fun planFor(size: DpSize): WidgetLayoutPlan {
     val h = size.height
     val w = size.width
+    val padding = if (h < 140.dp) 6.dp else 9.dp
+    val availableW = (w - padding * 2).value
     val showToday = h >= 170.dp && w >= 220.dp
     val showDate = h >= 195.dp && w >= 220.dp
-    val padding = if (h < 140.dp) 6.dp else 9.dp
+
+    // 优先 11sp 单行；放不下则拆成「阳历星期 / 农历」两行；仍放不下再依次降到 10sp、9sp
+    var todaySingleLine = estimateTextWidthDp(WORST_TODAY_TEXT, 11f) <= availableW
+    var todayFontSizeSp = 11f
+    if (!todaySingleLine) {
+        for (candidate in listOf(11f, 10f, 9f)) {
+            todayFontSizeSp = candidate
+            val primaryW = estimateTextWidthDp(WORST_TODAY_PRIMARY, candidate)
+            val lunarW = estimateTextWidthDp(WORST_TODAY_LUNAR, candidate)
+            if (maxOf(primaryW, lunarW) <= availableW) break
+        }
+    }
+    val todayHeight = if (!showToday) 0.dp else (if (todaySingleLine) 16.dp else 32.dp)
     // 按真实可用高度反推行数；剩余高度由 defaultWeight() 均摊到每一行，不留底部空白
-    val headerAndGap = 24.dp + 3.dp + if (showToday) 14.dp else 0.dp
+    val headerAndGap = 24.dp + 3.dp + todayHeight
     val rowHeight = if (showDate) 34.dp else 21.dp
     val usable = h - padding * 2 - headerAndGap
     val maxRows = (usable / rowHeight).toInt().coerceIn(2, 9)
-    return WidgetLayoutPlan(showToday, showDate, maxRows, padding)
+    return WidgetLayoutPlan(showToday, todaySingleLine, todayFontSizeSp, showDate, maxRows, padding)
 }
 
 class CountdownGlanceWidget : GlanceAppWidget() {
@@ -206,11 +246,18 @@ private fun CountdownWidgetContent(summary: WidgetSummary) {
             }
         }
         if (plan.showToday) {
-            GlanceText(
-                text = summary.todayText,
-                style = GlanceTextStyle(color = cp(palette.today), fontSize = 11.sp),
-                maxLines = 1
+            val (primary, lunar) = splitTodayText(summary.todayText)
+            val todayStyle = GlanceTextStyle(
+                color = cp(palette.today),
+                fontSize = plan.todayFontSizeSp.sp
             )
+            if (plan.todaySingleLine || lunar.isBlank()) {
+                GlanceText(text = summary.todayText, style = todayStyle, maxLines = 1)
+            } else {
+                // 窄尺寸：拆两行完整显示，避免「农历…」被系统省略号截断
+                GlanceText(text = primary, style = todayStyle, maxLines = 1)
+                GlanceText(text = lunar, style = todayStyle, maxLines = 1)
+            }
         }
         GlanceSpacer(GlanceModifier.glanceHeight(3.dp))
         val rows = summary.rows.take(plan.maxRows)
@@ -301,7 +348,7 @@ private fun WidgetRow(
 // ============================================================================
 
 private fun sampleWidgetSummary(darkTheme: Boolean) = WidgetSummary(
-    todayText = "今天 2026-12-25 周五 · 农历十一月十七",
+    todayText = "今天 2026-12-26 周六 · 农历丙午年十一月十八",
     rows = listOf(
         WidgetCountdownRow(1, "春节", LocalDate.of(2027, 2, 6), 43, "还剩 43 天", "#E53935", false),
         WidgetCountdownRow(2, "高考", LocalDate.of(2027, 6, 7), 164, "还剩 164 天", "#1565C0", false),
@@ -349,7 +396,14 @@ private fun WidgetPreviewFrame(widthDp: Int, heightDp: Int, darkTheme: Boolean) 
             }
         }
         if (plan.showToday) {
-            Text(sample.todayText, color = palette.today, fontSize = 11.sp, maxLines = 1)
+            val (primary, lunar) = splitTodayText(sample.todayText)
+            val todaySize = plan.todayFontSizeSp.sp
+            if (plan.todaySingleLine || lunar.isBlank()) {
+                Text(sample.todayText, color = palette.today, fontSize = todaySize, maxLines = 1)
+            } else {
+                Text(primary, color = palette.today, fontSize = todaySize, maxLines = 1)
+                Text(lunar, color = palette.today, fontSize = todaySize, maxLines = 1)
+            }
         }
         Spacer(Modifier.height(3.dp))
         Column(Modifier.weight(1f).fillMaxWidth()) {

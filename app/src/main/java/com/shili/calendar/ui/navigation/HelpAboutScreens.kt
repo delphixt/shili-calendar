@@ -88,7 +88,7 @@ fun AboutScreen(onBack: () -> Unit) {
     }) { pad ->
         Column(Modifier.padding(pad).padding(16.dp).verticalScroll(rememberScrollState())) {
             Text("时历 · ShiLi Calendar", style = MaterialTheme.typography.headlineMedium)
-            Text("版本 2.8.0（小部件 4 档尺寸、数学公式飘动与 LED 点阵屏、主题与特效双向同步）",
+            Text("版本 2.8.1（小部件今日日期行自适应防截断、4 档尺寸、数学公式飘动与 LED 点阵屏）",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
             Spacer(Modifier.height(16.dp))
