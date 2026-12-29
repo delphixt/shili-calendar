@@ -97,7 +97,6 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.unit.toPx
 import androidx.compose.runtime.withFrameNanos
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -2303,8 +2302,8 @@ private fun CinematicAssembleText(
     val density = LocalDensity.current
     val measurer = rememberTextMeasurer()
     BoxWithConstraints(modifier) {
-        val canvasW = maxWidth.toPx()
-        val canvasH = maxHeight.toPx()
+        val canvasW = maxWidth.value * density.density
+        val canvasH = maxHeight.value * density.density
         val layout = remember(text, fontSize, fontFamily, canvasW, canvasH, measurer) {
             buildCineLayout(text, fontSize.toFloat(), fontFamily, measurer, canvasW, canvasH)
         }
