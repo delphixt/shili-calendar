@@ -94,8 +94,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.toPx
 import androidx.compose.runtime.withFrameNanos
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -115,6 +117,7 @@ import kotlinx.coroutines.launch
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
+import kotlin.math.exp
 import kotlin.math.pow
 import kotlin.math.sin
 import kotlin.math.sqrt
@@ -2171,7 +2174,23 @@ private fun easeOutBack(t: Float, overshoot: Float = 1.15f): Float {
 
 /** 阻尼正弦弹性：t=0 为 0，先扬后抑收敛到 0 */
 private fun dampedSpring(t: Float, freq: Float, decay: Float): Float =
-    exp(-decay * t) * sin(t * freq * PI)
+    (exp((-decay * t).toDouble()) * sin((t * freq * PI).toDouble())).toFloat()
+
+/** 按预测量的字符布局绘制：有渐变刷时走 brush 重载，否则走纯色重载 */
+private fun DrawScope.drawCineChar(
+    layoutResult: TextLayoutResult,
+    topLeft: Offset,
+    color: Color,
+    brush: Brush?,
+    alpha: Float,
+    shadow: Shadow? = null
+) {
+    if (brush != null) {
+        drawText(layoutResult, brush = brush, topLeft = topLeft, alpha = alpha, shadow = shadow)
+    } else {
+        drawText(layoutResult, color = color, topLeft = topLeft, alpha = alpha, shadow = shadow)
+    }
+}
 
 /** 按屏幕可用宽高自动换行、等比缩字，并为每个字符分配四周起点 */
 private fun buildCineLayout(
@@ -2313,27 +2332,18 @@ private fun CinematicAssembleText(
         val elapsed = cycle.value * totalMs
 
         val glowColor = hsv(glowHue, 0.55f, 1f).copy(alpha = 0.42f)
-        val mainStyle = remember(layout.fontSp, fontFamily, brush, color, glowColor, density) {
-            TextStyle(
-                fontSize = layout.fontSp.sp,
-                fontFamily = fontFamily,
-                color = color,
-                brush = brush,
-                shadow = Shadow(blurRadius = 14f * density.density, color = glowColor, offset = Offset.Zero)
-            )
+        // 预测量每个字符一次，绘制时按需走纯色 / 渐变 brush 重载，避免每帧重新排版
+        val charLayouts = remember(layout.chars, layout.fontSp, fontFamily, measurer) {
+            layout.chars.map { ch ->
+                measurer.measure(ch.char, TextStyle(fontSize = layout.fontSp.sp, fontFamily = fontFamily))
+            }
         }
-        val haloStyle = remember(mainStyle, density) {
-            mainStyle.copy(
-                shadow = Shadow(
-                    blurRadius = 28f * density.density,
-                    color = glowColor.copy(alpha = 0.22f),
-                    offset = Offset.Zero
-                )
-            )
-        }
-        val trailStyle = remember(layout.fontSp, fontFamily, color) {
-            TextStyle(fontSize = layout.fontSp.sp, fontFamily = fontFamily, color = color)
-        }
+        val glowShadow = Shadow(blurRadius = 14f * density.density, color = glowColor, offset = Offset.Zero)
+        val haloShadow = Shadow(
+            blurRadius = 28f * density.density,
+            color = glowColor.copy(alpha = 0.22f),
+            offset = Offset.Zero
+        )
 
         Canvas(Modifier.fillMaxSize()) {
             // ---- 阶段 A：中心逐字出现→停留→消失（不是并排）----
@@ -2349,8 +2359,8 @@ private fun CinematicAssembleText(
                 val drawPos = Offset(layout.centerX - ch.w / 2f, layout.centerY - layout.lineHeight / 2f)
                 val pivot = Offset(layout.centerX, layout.centerY)
                 scale(0.92f + 0.08f * alpha, 0.92f + 0.08f * alpha, pivot = pivot) {
-                    drawText(ch.char, drawPos, style = haloStyle, alpha = alpha * 0.60f)
-                    drawText(ch.char, drawPos, style = mainStyle, alpha = alpha)
+                    drawCineChar(charLayouts[slot], drawPos, color, brush, alpha * 0.60f, haloShadow)
+                    drawCineChar(charLayouts[slot], drawPos, color, brush, alpha, glowShadow)
                 }
                 return@Canvas
             }
@@ -2370,7 +2380,7 @@ private fun CinematicAssembleText(
                     val ct01 = ct.coerceIn(0f, 1f)
                     val e = easeOutBack(ct01)
                     val pos = Offset(
-                        ch.originX + (ch.x - ch.originX) * e + ch.arcX * sin(ct01 * PI),
+                        ch.originX + (ch.x - ch.originX) * e + ch.arcX * sin((ct01 * PI).toFloat()),
                         ch.originY + (ch.y - ch.originY) * e
                     )
                     val alpha = (ct * 3.6f).coerceIn(0f, 1f)
@@ -2386,12 +2396,13 @@ private fun CinematicAssembleText(
                             val tt01 = tt.coerceIn(0f, 1f)
                             val te = easeOutBack(tt01)
                             val tPos = Offset(
-                                ch.originX + (ch.x - ch.originX) * te + ch.arcX * sin(tt01 * PI),
+                                ch.originX + (ch.x - ch.originX) * te + ch.arcX * sin((tt01 * PI).toFloat()),
                                 ch.originY + (ch.y - ch.originY) * te
                             )
                             val pivot = Offset(tPos.x + ch.w / 2f, tPos.y + layout.lineHeight / 2f)
                             rotate(ch.startRot * (1f - te), pivot = pivot) {
-                                drawText(ch.char, tPos, style = trailStyle, alpha = alpha * (0.30f / k))
+                                drawText(charLayouts[idx], color = color, topLeft = tPos,
+                                    alpha = alpha * (0.30f / k))
                             }
                         }
                     }
@@ -2411,8 +2422,8 @@ private fun CinematicAssembleText(
                     val finalScale = (cScale * lineScale).coerceIn(0.7f, 1.4f)
                     scale(finalScale, finalScale, pivot = pivot) {
                         rotate(ch.startRot * (1f - ec), pivot = pivot) {
-                            drawText(ch.char, drawPos, style = haloStyle, alpha = alpha * 0.55f)
-                            drawText(ch.char, drawPos, style = mainStyle, alpha = alpha)
+                            drawCineChar(charLayouts[idx], drawPos, color, brush, alpha * 0.55f, haloShadow)
+                            drawCineChar(charLayouts[idx], drawPos, color, brush, alpha, glowShadow)
                         }
                     }
                 }
