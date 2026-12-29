@@ -27,7 +27,8 @@ fun HelpScreen(onBack: () -> Unit) {
             HelpSection("倒计时", listOf(
                 "V2.3 起以「天」为单位，只显示剩余/已过去天数，不再显示时分秒；可新增阳历/农历日期事件。",
                 "支持按日期、剩余天数、名称、创建顺序等多种排序。",
-                "长按任意倒计时卡片可弹出菜单，进行复制、编辑或删除。"
+                "长按任意倒计时卡片可弹出菜单，进行复制、编辑或删除。",
+                "页面顶部（V3.2）分两行显示今日日期星期与农历，不再单独显示冗余的「今天」小字。"
             ))
             HelpSection("节气", listOf(
                 "展示阳历年的 24 节气及精确交接时刻（精确到秒）。",
@@ -46,6 +47,7 @@ fun HelpScreen(onBack: () -> Unit) {
                 "在字幕页上滑可直接打开字幕设置面板，下滑可重新显示顶部按钮；点击字幕区域可隐藏/显示界面。",
                 "预置主题与特效下拉双向同步：当前主题与所选特效不一致时，预置主题全部不选中；反之亦然。",
                 "LED 点阵屏（V3.1）：文字 3× 超采样栅格化 + 硬阈值二值化，单字至少 18 行点阵，以高亮像素块逐格点亮；笔画边界干脆不发虚，汉字清晰可辨。",
+                "逐字闪现·飞入汇聚（V3.2）：四段式循环动画——①中心同一点逐字淡入淡出闪现（前字消失再出下一个）；②短暂留白；③每个字符从画面上/下/左/右/四角随机位置带轻微旋转与 3 层运动拖影错峰飞入，落到正常排版位置；④多行先逐行弹性回弹，再整体弹性缩放呼吸后静止。全色域柔和极光渐变背景 + 珠白柔光文字；点右上角「↻ 重播」可立即重放。",
                 "真全屏覆盖刘海、状态栏和导航栏；从屏幕边缘滑入可临时显示系统栏。"
             ))
             HelpSection("桌面小部件", listOf(
@@ -89,7 +91,7 @@ fun AboutScreen(onBack: () -> Unit) {
     }) { pad ->
         Column(Modifier.padding(pad).padding(16.dp).verticalScroll(rememberScrollState())) {
             Text("时历 · ShiLi Calendar", style = MaterialTheme.typography.headlineMedium)
-            Text("版本 3.1.0（小部件添加可选尺寸/默认 3×3、LED 点阵文字超采样二值化高清化）",
+            Text("版本 3.2.0（新增逐字闪现·飞入汇聚四段式特效、倒计时页今日日期两行显示）",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
             Spacer(Modifier.height(16.dp))

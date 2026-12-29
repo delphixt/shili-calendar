@@ -87,7 +87,10 @@ data class EventUiModel(
 /** 倒计时页面 UI 状态 */
 data class CountdownUiState(
     val events: List<EventUiModel> = emptyList(),
-    val todayText: String = "",
+    /** V3.2：日期星期单独一行（去掉冗余的「今天」二字） */
+    val todayDateText: String = "",
+    /** V3.2：农历单独一行 */
+    val todayLunarText: String = "",
     val sort: CountdownSort = CountdownSort.DATE_ASC,
     val showExpired: Boolean = true
 )
@@ -204,7 +207,8 @@ class CountdownViewModel(
         }
         _uiState.value = state.copy(
             events = sortEventModels(models, state.sort, today, state.showExpired),
-            todayText = "今天 $today 周${gateway.weekOf(today)} · ${gateway.solarToLunar(today)}"
+            todayDateText = "$today 周${gateway.weekOf(today)}",
+            todayLunarText = gateway.solarToLunar(today)
         )
     }
 

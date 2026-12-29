@@ -73,6 +73,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.Stroke as CanvasStroke
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.graphicsLayer
@@ -155,7 +157,9 @@ private val EFFECTS = listOf(
     "FIREWORK" to "烟花绽放（全屏）",
     // V2.8 新增：数学公式飘动 / LED 点阵屏
     "MATH_DRIFT" to "数学公式飘动（全屏）",
-    "LED_DISPLAY" to "LED 点阵屏（全屏）"
+    "LED_DISPLAY" to "LED 点阵屏（全屏）",
+    // V3.2 新增：四段式文字动画（中心逐字闪现 → 留白 → 四周飞入汇聚 → 弹性律动）
+    "CINEMATIC_ASSEMBLE" to "逐字闪现·飞入汇聚（全屏）"
 )
 
 /** 需要全屏特效层的效果（V2.8 追加数学公式飘动；LED 点阵屏走固定暖色梯度，不在此集合） */
@@ -217,6 +221,20 @@ private object FxTuning {
     const val LED_SUPERSAMPLE = 3              // 栅格化超采样倍数：按面积平均后二值化，消除抗锯齿灰边
     const val LED_PIXEL_BLOCK_RATIO = 0.88f    // 点亮像素块占单元格比例（留出发光间隙）
     const val LED_PIXEL_MIN_ALPHA = 0.45f      // 单元格平均覆盖率阈值：>= 则整格点亮，否则全灭
+
+    // ---- 逐字闪现·飞入汇聚 CINEMATIC_ASSEMBLE（V3.2 四段式时序）----
+    const val CINE_A_CHAR_MS = 240f            // 阶段 A：单字出现→停留→消失总时长 ms
+    const val CINE_A_GAP_MS = 60f              // 阶段 A：字间隔 ms（前字完全消失后再出下一个）
+    const val CINE_A_MAX_CHARS = 24            // 阶段 A：最多取前 24 字，长句不拖沓
+    const val CINE_B_BLANK_MS = 420f           // 阶段 B：清空留白 ms
+    const val CINE_C_STAGGER_MS = 52f          // 阶段 C：逐字飞入错峰 ms
+    const val CINE_C_FLIGHT_MS = 820f          // 阶段 C：单字飞行时长 ms（cubic-bezier/easeOutBack）
+    const val CINE_C_TRAIL_STEPS = 3           // 阶段 C：运动拖影残像层数
+    const val CINE_C_MAX_ROT_DEG = 26f         // 阶段 C：起点最大随机旋转角度
+    const val CINE_D_LINE_STAGGER_MS = 150f    // 阶段 D1：逐行弹性回弹错峰 ms（单行跳过）
+    const val CINE_D_LINE_BOUNCE_MS = 520f     // 阶段 D1：单行回弹时长 ms
+    const val CINE_D_GROUP_MS = 950f           // 阶段 D2：整体弹性补间缩放/呼吸时长 ms
+    const val CINE_HOLD_MS = 2400f             // 落位静止展示时长 ms（之后无缝循环）
 
     // ---- 3D 立体文字 TEXT_3D ----
     const val TEXT_3D_LAYERS = 14              // 立体深度（堆叠层数，V2.2 强化厚度）
@@ -308,6 +326,8 @@ fun MarqueeTickerScreen(
     val settings by settingsFlow.collectAsState(initial = AppSettings())
     var showSettings by remember { mutableStateOf(false) }
     var chromeVisible by remember { mutableStateOf(true) }
+    // V3.2：四段式特效手动重播令牌（默认自动循环，点「↻ 重播」可立即从头播放）
+    var assembleReplay by remember { mutableIntStateOf(0) }
     // V2.4 需求2：字幕页上滑打开字幕设置（下滑呼出顶部按钮），阈值按屏幕密度换算
     val swipeThresholdPx = 90f * LocalDensity.current.density
     val swipeAccum = remember { mutableFloatStateOf(0f) }
@@ -535,6 +555,18 @@ fun MarqueeTickerScreen(
                     fontFamily = fontFamily,
                     modifier = Modifier.padding(horizontal = 24.dp)
                 )
+            } else if (settings.marqueeEffect == "CINEMATIC_ASSEMBLE") {
+                // V3.2：四段式独立渲染（中心逐字闪现 → 留白 → 四周飞入汇聚 → 弹性律动）
+                CinematicAssembleText(
+                    text = displayText,
+                    fontSize = settings.marqueeFontSize,
+                    color = textColor,
+                    brush = textBrush,
+                    fontFamily = fontFamily,
+                    glowHue = bgHue,
+                    replayToken = assembleReplay,
+                    modifier = Modifier.fillMaxSize()
+                )
             } else if (settings.marqueeStatic) {
                 // V2.3 需求7：不滚动，完整显示全部文字（支持自动换行，保留当前特效的配色/渐变/描边）
                 TickerText(
@@ -594,9 +626,20 @@ fun MarqueeTickerScreen(
                 modifier = Modifier.align(Alignment.TopStart).padding(12.dp)
                     .background(Color.Black.copy(alpha = 0.35f), RoundedCornerShape(50))
             ) { Icon(Icons.Filled.ArrowBack, "返回", tint = Color.White) }
+            if (settings.marqueeEffect == "CINEMATIC_ASSEMBLE") {
+                TextButton(
+                    onClick = { assembleReplay++ },
+                    modifier = Modifier.align(Alignment.TopEnd).padding(horizontal = 12.dp, vertical = 6.dp)
+                        .background(Color.Black.copy(alpha = 0.35f), RoundedCornerShape(50))
+                ) { Text("↻ 重播", color = Color.White, fontSize = 13.sp) }
+            }
             IconButton(
                 onClick = { showSettings = true },
-                modifier = Modifier.align(Alignment.TopEnd).padding(12.dp)
+                modifier = Modifier.align(Alignment.TopEnd)
+                    .padding(
+                        top = if (settings.marqueeEffect == "CINEMATIC_ASSEMBLE") 52.dp else 12.dp,
+                        end = 12.dp
+                    )
                     .background(Color.Black.copy(alpha = 0.35f), RoundedCornerShape(50))
             ) { Icon(Icons.Filled.Settings, "字幕设置", tint = Color.White) }
             Text(
@@ -665,6 +708,11 @@ private fun BackdropLayer(
     // V2.8：数学公式由远及近、微放大、飘动背景（独立有状态组件，与文字渐变层解耦）
     if (effect == "MATH_DRIFT") {
         MathDriftBackground(slow, hue, modifier)
+        return
+    }
+    // V3.2：四段式文字动画专用「全色域柔和极光渐变」背景（深空底 + 四角漂移色团）
+    if (effect == "CINEMATIC_ASSEMBLE") {
+        CinematicGradientBackground(hue, slow, modifier)
         return
     }
     val measurer = rememberTextMeasurer()
@@ -2084,6 +2132,348 @@ private fun LedPixelLine(
 }
 
 /**
+ * V3.2 需求1：四段式文字动画「逐字闪现 · 飞入汇聚 · 弹性律动」（CINEMATIC_ASSEMBLE）
+ * ============================================================================
+ * 时序分段（全部由一条线性相位 elapsed 驱动，天然支持无缝循环与即时重播）：
+ *   A 中心逐字闪现：所有字符共用屏幕中心坐标，单字淡入→停留→淡出，前字消失后才出下一个；
+ *   B 清空留白：画面短暂空白，作为节奏过渡；
+ *   C 四面八方飞入：逐字拆分为独立字符，起点按 8 个方位（上/下/左/右/四角）伪随机分布在画面外，
+ *     带轻微旋转与缩放，按 stagger 错峰用 easeOutBack（弹性过冲）飞到正常排版位置，并附 3 层运动拖影；
+ *   D 收尾律动：多行时先逐行阻尼弹性回弹（单行跳过），再整组做一次阻尼缩放/呼吸后静止。
+ * 教学注释：把「时间戳 → 每字符独立状态」写成纯函数，比堆叠多个 Animatable 更易循环与重播。
+ */
+private data class CineChar(
+    val char: String,
+    val line: Int,
+    val x: Float,
+    val y: Float,
+    val w: Float,
+    val originX: Float,
+    val originY: Float,
+    val startRot: Float,
+    val arcX: Float
+)
+
+private data class CineLayout(
+    val chars: List<CineChar>,
+    val lineCount: Int,
+    val centerX: Float,
+    val centerY: Float,
+    val lineHeight: Float,
+    val fontSp: Float
+)
+
+/** easeOutBack：轻微越过目标再回弹，模拟弹性落位 */
+private fun easeOutBack(t: Float, overshoot: Float = 1.15f): Float {
+    val u = t - 1f
+    return 1f + (overshoot + 1f) * u * u * u + overshoot * u * u
+}
+
+/** 阻尼正弦弹性：t=0 为 0，先扬后抑收敛到 0 */
+private fun dampedSpring(t: Float, freq: Float, decay: Float): Float =
+    exp(-decay * t) * sin(t * freq * PI)
+
+/** 按屏幕可用宽高自动换行、等比缩字，并为每个字符分配四周起点 */
+private fun buildCineLayout(
+    text: String,
+    fontSizeSp: Float,
+    fontFamily: FontFamily,
+    measurer: TextMeasurer,
+    canvasW: Float,
+    canvasH: Float
+): CineLayout {
+    val safeText = text.ifBlank { "时历" }
+    val maxWidth = (canvasW - 64f).coerceAtLeast(80f)
+    val maxHeight = (canvasH - 96f).coerceAtLeast(80f)
+    var fontSp = fontSizeSp.coerceIn(16f, 120f)
+
+    fun charWidth(ch: String, sp: Float): Float =
+        measurer.measure(ch, TextStyle(fontSize = sp.sp, fontFamily = fontFamily)).size.width.toFloat()
+
+    fun lineHeightOf(sp: Float): Float =
+        measurer.measure("永", TextStyle(fontSize = sp.sp, fontFamily = fontFamily)).size.height * 1.18f
+
+    fun wrap(sp: Float): List<List<String>> {
+        val result = mutableListOf<List<String>>()
+        for (para in safeText.split('\n')) {
+            if (para.isEmpty()) {
+                result.add(emptyList())
+                continue
+            }
+            val cur = mutableListOf<String>()
+            var w = 0f
+            for (ch in para) {
+                val cw = charWidth(ch.toString(), sp)
+                if (cur.isNotEmpty() && w + cw > maxWidth) {
+                    result.add(cur.toList())
+                    cur.clear()
+                    w = 0f
+                }
+                cur.add(ch.toString())
+                w += cw
+            }
+            if (cur.isNotEmpty()) result.add(cur.toList())
+        }
+        return result
+    }
+
+    var lines = wrap(fontSp)
+    var lineHeight = lineHeightOf(fontSp)
+    if (lines.size * lineHeight > maxHeight && lineHeight > 0f) {
+        fontSp = (fontSp * maxHeight / (lines.size * lineHeight)).coerceAtLeast(14f)
+        lines = wrap(fontSp)
+        lineHeight = lineHeightOf(fontSp)
+    }
+    val lineWidths = lines.map { line -> line.sumOf { charWidth(it, fontSp).toDouble() }.toFloat() }
+    val blockW = lineWidths.maxOrNull() ?: 0f
+    val blockH = lines.size * lineHeight
+    val baseX = (canvasW - blockW) / 2f
+    val baseY = (canvasH - blockH) / 2f
+
+    val chars = mutableListOf<CineChar>()
+    var idx = 0
+    lines.forEachIndexed { li, line ->
+        var x = baseX + (blockW - lineWidths[li]) / 2f
+        val y = baseY + li * lineHeight
+        line.forEach { ch ->
+            val cw = charWidth(ch, fontSp)
+            // 固定哈希保证同一句每次重播起点一致，不会每帧乱跳
+            val seed = ((idx + 1) * 2654435761L xor safeText.hashCode().toLong()) and 0x7FFFFFFFL
+            val r1 = (seed % 1000) / 1000f
+            val r2 = ((seed / 1000) % 1000) / 1000f
+            val sector = (seed % 8).toInt()
+            val m = 70f
+            val (ox, oy) = when (sector) {
+                0 -> baseX + blockW * r1 to -m - r2 * 80f
+                1 -> baseX + blockW * r1 to canvasH + m + r2 * 80f
+                2 -> -m - r2 * 80f to baseY + blockH * r1
+                3 -> canvasW + m + r2 * 80f to baseY + blockH * r1
+                4 -> -m to -m
+                5 -> canvasW + m to -m
+                6 -> -m to canvasH + m
+                else -> canvasW + m to canvasH + m
+            }
+            chars.add(
+                CineChar(
+                    char = ch, line = li, x = x, y = y, w = cw,
+                    originX = ox + (r1 - 0.5f) * 140f,
+                    originY = oy + (r2 - 0.5f) * 140f,
+                    startRot = (r2 - 0.5f) * 2f * FxTuning.CINE_C_MAX_ROT_DEG,
+                    arcX = (r1 - 0.5f) * 160f
+                )
+            )
+            x += cw
+            idx++
+        }
+    }
+    return CineLayout(chars, lines.size, canvasW / 2f, canvasH / 2f, lineHeight, fontSp)
+}
+
+/** V3.2 四段式文字动画主渲染：自动循环 + 重播令牌即时重启 */
+@Composable
+private fun CinematicAssembleText(
+    text: String,
+    fontSize: Int,
+    color: Color,
+    brush: Brush?,
+    fontFamily: FontFamily,
+    glowHue: Float,
+    replayToken: Int,
+    modifier: Modifier
+) {
+    val density = LocalDensity.current
+    val measurer = rememberTextMeasurer()
+    BoxWithConstraints(modifier) {
+        val canvasW = maxWidth.toPx()
+        val canvasH = maxHeight.toPx()
+        val layout = remember(text, fontSize, fontFamily, canvasW, canvasH, measurer) {
+            buildCineLayout(text, fontSize.toFloat(), fontFamily, measurer, canvasW, canvasH)
+        }
+        val aChars = minOf(layout.chars.size, FxTuning.CINE_A_MAX_CHARS.toInt())
+        val aStep = FxTuning.CINE_A_CHAR_MS + FxTuning.CINE_A_GAP_MS
+        val aDur = aChars * aStep
+        val cStart = aDur + FxTuning.CINE_B_BLANK_MS
+        val cDur = maxOf(0, layout.chars.size - 1) * FxTuning.CINE_C_STAGGER_MS + FxTuning.CINE_C_FLIGHT_MS
+        val dStart = cStart + cDur
+        val dLineDur = maxOf(0, layout.lineCount - 1) * FxTuning.CINE_D_LINE_STAGGER_MS +
+            FxTuning.CINE_D_LINE_BOUNCE_MS
+        val dGroupStart = if (layout.lineCount > 1) dStart + dLineDur - 160f else dStart
+        val totalMs = dGroupStart + FxTuning.CINE_D_GROUP_MS + FxTuning.CINE_HOLD_MS
+
+        val cycle = remember { Animatable(0f) }
+        LaunchedEffect(totalMs, replayToken, text, fontSize, fontFamily) {
+            cycle.snapTo(0f)
+            while (isActive) {
+                cycle.animateTo(
+                    1f, animationSpec = tween(totalMs.toInt().coerceAtLeast(1000), easing = LinearEasing)
+                )
+                cycle.snapTo(0f)
+            }
+        }
+        val elapsed = cycle.value * totalMs
+
+        val glowColor = hsv(glowHue, 0.55f, 1f).copy(alpha = 0.42f)
+        val mainStyle = remember(layout.fontSp, fontFamily, brush, color, glowColor, density) {
+            TextStyle(
+                fontSize = layout.fontSp.sp,
+                fontFamily = fontFamily,
+                color = color,
+                brush = brush,
+                shadow = Shadow(blurRadius = 14f * density.density, color = glowColor, offset = Offset.Zero)
+            )
+        }
+        val haloStyle = remember(mainStyle, density) {
+            mainStyle.copy(
+                shadow = Shadow(
+                    blurRadius = 28f * density.density,
+                    color = glowColor.copy(alpha = 0.22f),
+                    offset = Offset.Zero
+                )
+            )
+        }
+        val trailStyle = remember(layout.fontSp, fontFamily, color) {
+            TextStyle(fontSize = layout.fontSp.sp, fontFamily = fontFamily, color = color)
+        }
+
+        Canvas(Modifier.fillMaxSize()) {
+            // ---- 阶段 A：中心逐字出现→停留→消失（不是并排）----
+            if (elapsed < aDur) {
+                val slot = (elapsed / aStep).toInt().coerceIn(0, aChars - 1)
+                val local = ((elapsed - slot * aStep) / FxTuning.CINE_A_CHAR_MS).coerceIn(0f, 1f)
+                val alpha = when {
+                    local < 0.24f -> local / 0.24f
+                    local < 0.72f -> 1f
+                    else -> (1f - local) / 0.28f
+                }.coerceIn(0f, 1f)
+                val ch = layout.chars[slot]
+                val drawPos = Offset(layout.centerX - ch.w / 2f, layout.centerY - layout.lineHeight / 2f)
+                val pivot = Offset(layout.centerX, layout.centerY)
+                scale(0.92f + 0.08f * alpha, 0.92f + 0.08f * alpha, pivot = pivot) {
+                    drawText(ch.char, drawPos, style = haloStyle, alpha = alpha * 0.60f)
+                    drawText(ch.char, drawPos, style = mainStyle, alpha = alpha)
+                }
+                return@Canvas
+            }
+            // ---- 阶段 B：清空留白 ----
+            if (elapsed < cStart) return@Canvas
+
+            // ---- 阶段 D2：整组弹性补间缩放 / 呼吸 ----
+            val groupT = ((elapsed - dGroupStart) / FxTuning.CINE_D_GROUP_MS).coerceIn(0f, 1f)
+            val groupScale = if (elapsed >= dGroupStart && groupT < 1f)
+                1f + 0.055f * dampedSpring(groupT, 2.2f, 3.8f) else 1f
+
+            scale(groupScale, groupScale, pivot = Offset(layout.centerX, layout.centerY)) {
+                // ---- 阶段 C：四面八方飞入 + 运动拖影；阶段 D1：逐行弹性回弹 ----
+                layout.chars.forEachIndexed { idx, ch ->
+                    val ct = (elapsed - cStart - idx * FxTuning.CINE_C_STAGGER_MS) / FxTuning.CINE_C_FLIGHT_MS
+                    if (ct < 0f) return@forEachIndexed
+                    val ct01 = ct.coerceIn(0f, 1f)
+                    val e = easeOutBack(ct01)
+                    val pos = Offset(
+                        ch.originX + (ch.x - ch.originX) * e + ch.arcX * sin(ct01 * PI),
+                        ch.originY + (ch.y - ch.originY) * e
+                    )
+                    val alpha = (ct * 3.6f).coerceIn(0f, 1f)
+                    val rot = ch.startRot * (1f - e)
+                    val cScale = 1f + 0.28f * (1f - e)
+                    val ec = e.coerceIn(0f, 1.1f)
+
+                    // 3 层运动拖影（仅飞行途中）
+                    if (ct < 1f) {
+                        for (k in 1..FxTuning.CINE_C_TRAIL_STEPS) {
+                            val tt = ct - k * 0.045f
+                            if (tt <= 0f) continue
+                            val tt01 = tt.coerceIn(0f, 1f)
+                            val te = easeOutBack(tt01)
+                            val tPos = Offset(
+                                ch.originX + (ch.x - ch.originX) * te + ch.arcX * sin(tt01 * PI),
+                                ch.originY + (ch.y - ch.originY) * te
+                            )
+                            val pivot = Offset(tPos.x + ch.w / 2f, tPos.y + layout.lineHeight / 2f)
+                            rotate(ch.startRot * (1f - te), pivot = pivot) {
+                                drawText(ch.char, tPos, style = trailStyle, alpha = alpha * (0.30f / k))
+                            }
+                        }
+                    }
+                    // 多行时逐行阻尼回弹（单行跳过）
+                    var lineDy = 0f
+                    var lineScale = 1f
+                    if (layout.lineCount > 1) {
+                        val lt = (elapsed - dStart - ch.line * FxTuning.CINE_D_LINE_STAGGER_MS) /
+                            FxTuning.CINE_D_LINE_BOUNCE_MS
+                        if (lt in 0f..1f) {
+                            lineScale = 1f + 0.05f * dampedSpring(lt, 3.0f, 4.2f)
+                            lineDy = -10f * density.density * dampedSpring(lt, 2.2f, 3.8f)
+                        }
+                    }
+                    val drawPos = Offset(pos.x, pos.y + lineDy)
+                    val pivot = Offset(drawPos.x + ch.w / 2f, drawPos.y + layout.lineHeight / 2f)
+                    val finalScale = (cScale * lineScale).coerceIn(0.7f, 1.4f)
+                    scale(finalScale, finalScale, pivot = pivot) {
+                        rotate(ch.startRot * (1f - ec), pivot = pivot) {
+                            drawText(ch.char, drawPos, style = haloStyle, alpha = alpha * 0.55f)
+                            drawText(ch.char, drawPos, style = mainStyle, alpha = alpha)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** V3.2 四段式特效专用全色域柔和极光背景：深空底 + 4 个漂移色团 + 暗角 + 星尘 */
+@Composable
+private fun CinematicGradientBackground(hue: Float, phase: Float, modifier: Modifier) {
+    val density = LocalDensity.current
+    Canvas(modifier) {
+        val w = size.width
+        val h = size.height
+        val rad = maxOf(w, h)
+        drawRect(
+            brush = Brush.linearGradient(
+                listOf(hsv(hue, 0.55f, 0.10f), hsv(hue + 55f, 0.50f, 0.06f), hsv(hue + 165f, 0.48f, 0.11f)),
+                start = Offset(0f, 0f), end = Offset(w, h)
+            ),
+            size = size
+        )
+        val a = phase * 2f * PI.toFloat()
+        val blobs = listOf(
+            floatArrayOf(0.20f + 0.07f * sin(a), 0.22f + 0.06f * cos(a), hue),
+            floatArrayOf(0.80f + 0.06f * cos(a), 0.24f + 0.07f * sin(a), hue + 90f),
+            floatArrayOf(0.24f + 0.06f * sin(a + 1.4f), 0.78f + 0.06f * cos(a + 1.4f), hue + 180f),
+            floatArrayOf(0.78f + 0.07f * cos(a + 2.3f), 0.76f + 0.06f * sin(a + 2.3f), hue + 270f)
+        )
+        blobs.forEach { b ->
+            val c = Offset(w * b[0], h * b[1])
+            val r = rad * 0.52f
+            drawCircle(
+                brush = Brush.radialGradient(
+                    listOf(hsv(b[2], 0.72f, 0.40f).copy(alpha = 0.44f), Color.Transparent),
+                    center = c, radius = r
+                ),
+                radius = r, center = c, blendMode = BlendMode.Screen
+            )
+        }
+        drawRect(
+            brush = Brush.radialGradient(
+                listOf(Color.Transparent, Color(0x8A000000)),
+                center = Offset(w / 2f, h / 2f), radius = rad * 0.78f
+            ),
+            size = size
+        )
+        for (i in 0 until 42) {
+            val sx = (((i * 173) % 100) / 100f) * w
+            val sy = (((i * 97) % 100) / 100f) * h
+            val twinkle = 0.25f + 0.55f * abs(sin(a + i * 0.7f))
+            drawCircle(
+                Color.White.copy(alpha = 0.18f * twinkle),
+                radius = 1.2f * density.density, center = Offset(sx, sy)
+            )
+        }
+    }
+}
+
+/**
  * V1.9 3D 立体文字：按参考 text-shadow-3d 重做，做出真正的"彩色厚度"而非黑色暗影。
  * ① 堆叠 6 层，每层右下偏移 1 个单位，颜色由深到浅逐级过渡（每往下一层加深一档）；
  * ② 凹陷高光 0 1px：主字底部一条浅色亮边 + 顶部暗影；
@@ -2394,9 +2784,11 @@ private fun MarqueeSettingsPanel(
             Column(Modifier.weight(1f)) {
                 Text("文字不滚动（显示全部文字）", style = MaterialTheme.typography.bodyMedium)
                 Text(
-                    if (settings.marqueeEffect == "TYPEWRITER")
-                        "打字机特效本身固定位置逐字显示，无需开启此项"
-                    else "开启后停止横向滚动，自动换行完整显示整段字幕",
+                    when (settings.marqueeEffect) {
+                        "TYPEWRITER" -> "打字机特效本身固定位置逐字显示，无需开启此项"
+                        "CINEMATIC_ASSEMBLE" -> "四段式特效自带循环时间轴与「↻ 重播」，无需开启此项"
+                        else -> "开启后停止横向滚动，自动换行完整显示整段字幕"
+                    },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -2742,6 +3134,26 @@ private fun LedDisplayPreview() {
                         listOf(Color(0xFFFF3B30), Color(0xFFFF7A29), Color(0xFFFFB300))
                     ), fontFamily = FontFamily.Monospace, effect = "LED_DISPLAY", progress = 0f,
                     contrastColor = null, plateColor = null
+                )
+            }
+        }
+    }
+}
+
+/** V3.2 预览：全色域柔和极光背景 + 珠白柔光文字 */
+@Preview(name = "V3.2 逐字闪现·飞入汇聚背景", showBackground = true, widthDp = 360, heightDp = 220)
+@Composable
+private fun CinematicAssemblePreview() {
+    ShiLiTheme {
+        Box(Modifier.fillMaxSize()) {
+            CinematicGradientBackground(210f, 0.32f, Modifier.fillMaxSize())
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Text(
+                    "逐字闪现 · 飞入汇聚", color = Color(0xFFFFF8F0), fontSize = 26.sp,
+                    fontFamily = FontFamily.SansSerif,
+                    style = TextStyle(
+                        shadow = Shadow(blurRadius = 16f, color = Color(0xAA88CCFF), offset = Offset.Zero)
+                    )
                 )
             }
         }

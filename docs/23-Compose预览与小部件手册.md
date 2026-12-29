@@ -43,6 +43,7 @@
 | V2.1 烟花绽放 | 升空弹/爆裂/火花/爆闪 | 同上 | `FireworksEngine` + `FxTuning.FIREWORK_*` |
 | V2.8 数学公式飘动 | 由远及近微放大飘动的公式/符号/计算式，文字仍渐变 | 同上 | `MathDriftBackground` + `MATH_FORMULAS` + `FxTuning.MATH_BASE_SP` |
 | V2.8 LED 点阵屏 | 灯珠阵列 + 暖橙红发光分段文字 + 扫描线 | 同上 | `BackdropLayer("LED_DISPLAY")` + `TickerText("LED_DISPLAY")` + `FxTuning.LED_DOT_STEP_DP` |
+| V3.2 逐字闪现·飞入汇聚 | 全色域柔和极光背景 + 珠白柔光文字 + 四段式循环预演 | 同上 | `CinematicAssemblePreview`、`CinematicGradientBackground`、`CinematicAssembleText` + `FxTuning.CINE_*` + `util/MarqueeThemes.kt` `CINEMATIC_ASSEMBLE` 主题 |
 | 倒计时卡片（小部件跳转高亮） | 高亮描边状态（点小部件条目定位后） | `ui/countdown/CountdownScreen.kt` | `EventCard` 的 `border = BorderStroke(2.dp, baseColor)` 与 `CountdownRoute` 的 `highlightEventId` |
 | 设置页（含桌面小部件入口） | 整页设置与添加/刷新小部件说明 | `ui/settings/SettingsScreen.kt` | 纯 UI 子组件 `SettingsBody`（主题 Chip、添加入口、刷新说明） |
 | 设置条目（含添加小部件） | 列表条目样式 | `ui/settings/SettingsScreen.kt` | `SettingsEntry` 的 padding 与 `SettingsRowDivider` |

@@ -154,9 +154,14 @@ private fun CountdownContent(
         contentPadding = PaddingValues(16.dp, 16.dp, 16.dp, 88.dp)
     ) {
         item {
-            Text("今天", style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(state.todayText, style = MaterialTheme.typography.titleLarge)
+            // V3.2 需求2：删掉冗余的「今天」小字；日期星期与农历分两行显示
+            Text(state.todayDateText, style = MaterialTheme.typography.titleLarge)
+            Text(
+                state.todayLunarText,
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 2.dp)
+            )
             Spacer(Modifier.height(10.dp))
         }
 

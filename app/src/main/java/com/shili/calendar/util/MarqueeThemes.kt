@@ -354,6 +354,18 @@ private val V16_THEMES = listOf(
         textGradient = "#FF3B30|#FF7A29|#FFB300|#FF3B30",
         bgGradient = "#080405|#1A0705",
         contrastOutline = false
+    ),
+    // V3.2 新增：逐字闪现·飞入汇聚——全色域柔和极光底 + 珠白柔光文字 + 四段式时序
+    MarqueeTheme(
+        id = "CINEMATIC_ASSEMBLE", label = "逐字闪现·飞入汇聚",
+        textColor = "#FFF8F0", textColorEnd = "#CFE9FF",
+        bgColor = "#070917", bgColorEnd = "#160B2A",
+        fontKeyword = "Sans", effect = "CINEMATIC_ASSEMBLE", position = "CENTER",
+        speed = 60, fontSize = 46, gap = 5,
+        textGradient = "#FFFFFF|#D8ECFF|#FFE0F0|#FFF8D6",
+        bgGradient = "#070917|#160B2A|#0B1C2E",
+        contrastOutline = true,
+        hueBase = -2f, hueSpan = 360f, huePeriod = 16000, textHuePeriod = 7200
     )
 )
 
@@ -382,6 +394,7 @@ fun hueBaseForEffect(effect: String): Float = when (effect) {
     "FIREWORK" -> 32f
     "MATH_DRIFT" -> 205f
     "LED_DISPLAY" -> 16f
+    "CINEMATIC_ASSEMBLE" -> -2f  // 全色相 0..360 柔和极光循环
     "HUE_CYCLE" -> -2f  // 特殊值：全色相 0..360 循环一轮（AHK 桌面时钟原版风格）
     else -> -1f
 }
@@ -410,6 +423,7 @@ fun hueSpanForEffect(effect: String): Float = when (effect) {
     "FIREWORK" -> 40f
     "MATH_DRIFT" -> 95f
     "LED_DISPLAY" -> 12f
+    "CINEMATIC_ASSEMBLE" -> 360f
     else -> 0f
 }
 
