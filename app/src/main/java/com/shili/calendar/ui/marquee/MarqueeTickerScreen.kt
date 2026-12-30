@@ -328,8 +328,10 @@ fun MarqueeTickerScreen(
     val settings by settingsFlow.collectAsState(initial = AppSettings())
     var showSettings by remember { mutableStateOf(false) }
     var chromeVisible by remember { mutableStateOf(true) }
-    // V3.2：四段式特效手动重播令牌（默认自动循环，点「↻ 重播」可立即从头播放）
-    var assembleReplay by remember { mutableIntStateOf(0) }
+    // V3.3：右上角「↻ 重播」按钮暂不需要，相关代码注释保留供后续启用。
+    // 恢复方式：取消下方三处注释（本状态、CinematicAssembleText 的 replayToken 实参、重播 TextButton），
+    // 并把设置按钮的 padding 改回 top = 52.dp 避免与重播按钮重叠。
+    // var assembleReplay by remember { mutableIntStateOf(0) }
     // V2.4 需求2：字幕页上滑打开字幕设置（下滑呼出顶部按钮），阈值按屏幕密度换算
     val swipeThresholdPx = 90f * LocalDensity.current.density
     val swipeAccum = remember { mutableFloatStateOf(0f) }
@@ -566,7 +568,7 @@ fun MarqueeTickerScreen(
                     brush = textBrush,
                     fontFamily = fontFamily,
                     glowHue = bgHue,
-                    replayToken = assembleReplay,
+                    // replayToken = assembleReplay, // V3.3：重播入口已停用，详见文件顶部注释
                     modifier = Modifier.fillMaxSize()
                 )
             } else if (settings.marqueeStatic) {
@@ -628,20 +630,17 @@ fun MarqueeTickerScreen(
                 modifier = Modifier.align(Alignment.TopStart).padding(12.dp)
                     .background(Color.Black.copy(alpha = 0.35f), RoundedCornerShape(50))
             ) { Icon(Icons.Filled.ArrowBack, "返回", tint = Color.White) }
-            if (settings.marqueeEffect == "CINEMATIC_ASSEMBLE") {
-                TextButton(
-                    onClick = { assembleReplay++ },
-                    modifier = Modifier.align(Alignment.TopEnd).padding(horizontal = 12.dp, vertical = 6.dp)
-                        .background(Color.Black.copy(alpha = 0.35f), RoundedCornerShape(50))
-                ) { Text("↻ 重播", color = Color.White, fontSize = 13.sp) }
-            }
+            // V3.3：暂不需要「↻ 重播」按钮，代码注释保留以便日后恢复。
+            // if (settings.marqueeEffect == "CINEMATIC_ASSEMBLE") {
+            //     TextButton(
+            //         onClick = { assembleReplay++ },
+            //         modifier = Modifier.align(Alignment.TopEnd).padding(horizontal = 12.dp, vertical = 6.dp)
+            //             .background(Color.Black.copy(alpha = 0.35f), RoundedCornerShape(50))
+            //     ) { Text("↻ 重播", color = Color.White, fontSize = 13.sp) }
+            // }
             IconButton(
                 onClick = { showSettings = true },
-                modifier = Modifier.align(Alignment.TopEnd)
-                    .padding(
-                        top = if (settings.marqueeEffect == "CINEMATIC_ASSEMBLE") 52.dp else 12.dp,
-                        end = 12.dp
-                    )
+                modifier = Modifier.align(Alignment.TopEnd).padding(12.dp)
                     .background(Color.Black.copy(alpha = 0.35f), RoundedCornerShape(50))
             ) { Icon(Icons.Filled.Settings, "字幕设置", tint = Color.White) }
             Text(
@@ -2287,7 +2286,7 @@ private fun buildCineLayout(
     return CineLayout(chars, lines.size, canvasW / 2f, canvasH / 2f, lineHeight, fontSp)
 }
 
-/** V3.2 四段式文字动画主渲染：自动循环 + 重播令牌即时重启 */
+/** V3.2 四段式文字动画主渲染：自动循环（V3.3 保留 replayToken 供未来重播入口使用） */
 @Composable
 private fun CinematicAssembleText(
     text: String,
@@ -2296,7 +2295,7 @@ private fun CinematicAssembleText(
     brush: Brush?,
     fontFamily: FontFamily,
     glowHue: Float,
-    replayToken: Int,
+    replayToken: Int = 0,
     modifier: Modifier
 ) {
     val density = LocalDensity.current
@@ -2796,7 +2795,7 @@ private fun MarqueeSettingsPanel(
                 Text(
                     when (settings.marqueeEffect) {
                         "TYPEWRITER" -> "打字机特效本身固定位置逐字显示，无需开启此项"
-                        "CINEMATIC_ASSEMBLE" -> "四段式特效自带循环时间轴与「↻ 重播」，无需开启此项"
+                        "CINEMATIC_ASSEMBLE" -> "四段式特效自带循环时间轴，无需开启此项"
                         else -> "开启后停止横向滚动，自动换行完整显示整段字幕"
                     },
                     style = MaterialTheme.typography.bodySmall,
