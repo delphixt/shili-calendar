@@ -120,7 +120,8 @@ fun AppNavHost(
     val currentRoute = navController.currentBackStackEntryAsState().value?.destination?.route
     val settings by container.settingsDataStore.settings.collectAsState(initial = AppSettings())
 
-    // V3.4 需求2：字幕页左右滑默认是「切换预置主题」，关闭该选项后才按全局手势切换页面。
+    // V3.4 需求2 / V3.5 需求2：字幕页左右滑默认是「切换预置主题」，
+    // 开关已迁至全局设置页（SettingsScreen），关闭该选项后才按全局手势切换页面。
     val swipeMarqueeTheme: (Int) -> Unit = { delta ->
         if (currentRoute == "marquee" && settings.marqueeSwipeTheme) {
             scope.launch {

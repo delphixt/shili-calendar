@@ -25,4 +25,6 @@ class SettingsViewModel(private val store: SettingsDataStore) : ViewModel() {
     fun setShowLunar(v: Boolean) = viewModelScope.launch { store.setShowLunar(v) }
     fun setDefaultSort(v: String) = viewModelScope.launch { store.setDefaultSort(v) }
     fun setShowExpired(v: Boolean) = viewModelScope.launch { store.setShowExpired(v) }
+    // V3.5 需求2：字幕页左右滑行为迁入全局设置页（true=切换预置主题，false=切换页面）
+    fun setMarqueeSwipeTheme(v: Boolean) = viewModelScope.launch { store.setMarqueeSwipeTheme(v) }
 }

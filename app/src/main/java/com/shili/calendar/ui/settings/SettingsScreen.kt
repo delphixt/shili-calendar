@@ -1,6 +1,6 @@
 /*
- * SettingsScreen.kt —— 设置页（V2.3：桌面小部件入口 + 刷新/主题说明）
- * 作用：主题模式、农历显示开关、桌面小部件入口、帮助与关于入口。
+ * SettingsScreen.kt —— 设置页（V3.5：增「字幕页左右滑」选项）
+ * 作用：主题模式、农历显示开关、字幕页左右滑行为、桌面小部件入口、帮助与关于入口。
  * 教学注释（需求9/13/14 + V2.3 需求3/4/8）：
  *   - 已移除所有快捷键/手势绑定配置（用户明确不需要）。
  *   - 字幕设置已迁移到流光字幕本页（见 MarqueeTickerScreen）。
@@ -63,6 +63,7 @@ fun SettingsScreen(
         onShowLunar = { vm.setShowLunar(it) },
         onDefaultSort = { vm.setDefaultSort(it) },
         onShowExpired = { vm.setShowExpired(it) },
+        onSwipeTheme = { vm.setMarqueeSwipeTheme(it) },
         onAddWidget = {
             // HyperOS 实机证据：AppOps 10017（桌面快捷方式）被拒绝时，requestPinAppWidget 静默失败。
             // 若未读到明确「已允许」，先弹权限预引导，用户开启后进入尺寸选择。
@@ -248,6 +249,7 @@ private fun SettingsBody(
     onShowLunar: (Boolean) -> Unit,
     onDefaultSort: (String) -> Unit,
     onShowExpired: (Boolean) -> Unit,
+    onSwipeTheme: (Boolean) -> Unit,
     onAddWidget: () -> Unit,
     onRefreshWidget: () -> Unit,
     onHelp: () -> Unit,
@@ -305,6 +307,29 @@ private fun SettingsBody(
 
         Divider(Modifier.padding(vertical = 16.dp))
 
+        // V3.5 需求2：字幕页左右滑选项由字幕设置面板迁移至全局设置页
+        Text("字幕页左右滑", style = MaterialTheme.typography.titleMedium)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(
+                selected = settings.marqueeSwipeTheme,
+                onClick = { onSwipeTheme(true) },
+                label = { Text("切换预置主题（默认）") }
+            )
+            FilterChip(
+                selected = !settings.marqueeSwipeTheme,
+                onClick = { onSwipeTheme(false) },
+                label = { Text("切换页面") }
+            )
+        }
+        Text(
+            "默认在字幕页左右滑循环切换预置主题并轻提示主题名；选「切换页面」则恢复全局左右滑换页。上下滑打开设置不受影响。",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 4.dp)
+        )
+
+        Divider(Modifier.padding(vertical = 16.dp))
+
         // V2.3 需求3/4/8：桌面小部件入口、主题跟随与刷新机制说明
         Text("桌面小部件", style = MaterialTheme.typography.titleMedium)
         SettingsEntry(
@@ -333,7 +358,7 @@ private fun SettingsBody(
         SettingsEntry("关于", "版本信息与历法内核说明", onAbout)
 
         Spacer(Modifier.height(24.dp))
-        Text("流光字幕的设置已移至字幕页右上角齿轮中。",
+        Text("其余流光字幕设置已移至字幕页右上角齿轮中。",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Text("配置文件位置：/data/data/com.shili.calendar/files/datastore/app_config.pb",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -365,7 +390,7 @@ private fun SettingsScreenPreview() {
     ShiLiTheme {
         SettingsBody(
             settings = AppSettings(),
-            onTheme = {}, onShowLunar = {}, onDefaultSort = {}, onShowExpired = {},
+            onTheme = {}, onShowLunar = {}, onDefaultSort = {}, onShowExpired = {}, onSwipeTheme = {},
             onAddWidget = {}, onRefreshWidget = {}, onHelp = {}, onAbout = {}
         )
     }
