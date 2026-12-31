@@ -17,9 +17,12 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.shili.calendar.util.MARQUEE_THEMES
 import com.shili.calendar.util.MarqueeTheme
+import com.shili.calendar.util.fontPathFor
 import com.shili.calendar.widget.forceUpdateAllWidgets
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.map
 
 private val Context.appDataStore: DataStore<Preferences> by preferencesDataStore(name = "app_config")
@@ -52,6 +55,8 @@ object SettingsKeys {
     val MARQUEE_BG_HUE_PERIOD = intPreferencesKey("marquee_bg_hue_period")
     // V2.3 需求7：字幕文字不滚动、一次性显示全部文字
     val MARQUEE_STATIC = booleanPreferencesKey("marquee_static")
+    // V3.4 需求2：字幕页左右滑行为（true=切换预置主题，false=切换主页面）
+    val MARQUEE_SWIPE_THEME = booleanPreferencesKey("marquee_swipe_theme")
 
     // 旧版快捷键键：保留以兼容历史配置，UI 已移除
     val SHORTCUT_DOUBLE_TAP = stringPreferencesKey("shortcut_double_tap")
@@ -84,6 +89,7 @@ data class AppSettings(
     val marqueeTextHuePeriod: Int = 5200,          // V1.6：文字色相渐变周期 ms（与背景不同）
     val marqueeBgHuePeriod: Int = 11300,           // V1.6：背景色相渐变周期 ms
     val marqueeStatic: Boolean = false,            // V2.3：不滚动，完整显示全部文字
+    val marqueeSwipeTheme: Boolean = true,         // V3.4：字幕页左右滑默认切换预置主题
     // 兼容旧配置的保留字段（不参与 UI）
     val shortcutDoubleTap: String = "ADD_EVENT",
     val shortcutLongPress: String = "OPEN_MARQUEE",
@@ -118,6 +124,7 @@ class SettingsDataStore(private val context: Context) {
             marqueeTextHuePeriod = prefs[SettingsKeys.MARQUEE_TEXT_HUE_PERIOD] ?: 5200,
             marqueeBgHuePeriod = prefs[SettingsKeys.MARQUEE_BG_HUE_PERIOD] ?: 11300,
             marqueeStatic = prefs[SettingsKeys.MARQUEE_STATIC] ?: false,
+            marqueeSwipeTheme = prefs[SettingsKeys.MARQUEE_SWIPE_THEME] ?: true,
             shortcutDoubleTap = prefs[SettingsKeys.SHORTCUT_DOUBLE_TAP] ?: "ADD_EVENT",
             shortcutLongPress = prefs[SettingsKeys.SHORTCUT_LONG_PRESS] ?: "OPEN_MARQUEE",
             shortcutSwipeDown = prefs[SettingsKeys.SHORTCUT_SWIPE_DOWN] ?: "REFRESH"
@@ -162,6 +169,25 @@ class SettingsDataStore(private val context: Context) {
     suspend fun setMarqueeTextHuePeriod(v: Int) = set(SettingsKeys.MARQUEE_TEXT_HUE_PERIOD, v)
     suspend fun setMarqueeBgHuePeriod(v: Int) = set(SettingsKeys.MARQUEE_BG_HUE_PERIOD, v)
     suspend fun setMarqueeStatic(v: Boolean) = set(SettingsKeys.MARQUEE_STATIC, v)
+    suspend fun setMarqueeSwipeTheme(v: Boolean) = set(SettingsKeys.MARQUEE_SWIPE_THEME, v)
+
+    /**
+     * V3.4 需求2：字幕页左右滑切换预置主题（delta=+1 下一主题，-1 上一主题，首尾循环）。
+     * 当前是自定义主题（无匹配 ID）时，左滑从首个主题开始、右滑从最后一个主题开始。
+     * @return 已应用的主题名称，便于 UI 给出轻提示；无主题时返回 null。
+     */
+    suspend fun stepMarqueeTheme(delta: Int): String? {
+        val current = settings.firstOrNull() ?: return null
+        val idx = MARQUEE_THEMES.indexOfFirst { it.id == current.marqueeTheme }
+        val next = if (idx < 0) {
+            if (delta > 0) 0 else MARQUEE_THEMES.lastIndex
+        } else {
+            (idx + delta + MARQUEE_THEMES.size) % MARQUEE_THEMES.size
+        }
+        val theme = MARQUEE_THEMES[next]
+        applyMarqueeTheme(theme, fontPathFor(theme.fontKeyword))
+        return theme.label
+    }
 
     /**
      * 一次事务写入整套主题，避免多次 edit 造成中间态闪烁。

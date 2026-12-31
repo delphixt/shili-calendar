@@ -48,6 +48,8 @@ fun HelpScreen(onBack: () -> Unit) {
                 "预置主题与特效下拉双向同步：当前主题与所选特效不一致时，预置主题全部不选中；反之亦然。",
                 "LED 点阵屏（V3.1）：文字 3× 超采样栅格化 + 硬阈值二值化，单字至少 18 行点阵，以高亮像素块逐格点亮；笔画边界干脆不发虚，汉字清晰可辨。",
                 "逐字闪现·飞入汇聚（V3.2）：四段式循环动画——①中心同一点逐字淡入淡出闪现（前字消失再出下一个，最多取前 24 字以保持节奏）；②短暂留白；③每个字符从画面上/下/左/右/四角随机位置带轻微旋转与 3 层运动拖影错峰飞入，落到正常排版位置；④多行先逐行弹性回弹，再整体弹性缩放呼吸后静止。全色域柔和极光渐变背景 + 珠白柔光文字；自动循环，改字幕或字号即重播。",
+                "数学公式飘动（V3.4）：48 条公式不再是清一色横向，每条按固定伪随机角度倾斜（绝对值 15°~90°，正负各半，即 0~90° / -90~0°）由远及近飘动。",
+                "字幕页左右滑（V3.4）：默认切换预置主题并轻提示主题名；在设置面板「字幕页左右滑」改选「切换页面」后恢复全局左右滑换页。上下滑打开设置/显示按钮不受影响。",
                 "真全屏覆盖刘海、状态栏和导航栏；从屏幕边缘滑入可临时显示系统栏。"
             ))
             HelpSection("桌面小部件", listOf(
@@ -91,7 +93,7 @@ fun AboutScreen(onBack: () -> Unit) {
     }) { pad ->
         Column(Modifier.padding(pad).padding(16.dp).verticalScroll(rememberScrollState())) {
             Text("时历 · ShiLi Calendar", style = MaterialTheme.typography.headlineMedium)
-            Text("版本 3.3.0（停用字幕页重播按钮并保留代码、倒计时页今日日期恢复一行显示）",
+            Text("版本 3.4.0（数学公式随机角度飘动、字幕页左右滑可切换预置主题/页面）",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
             Spacer(Modifier.height(16.dp))

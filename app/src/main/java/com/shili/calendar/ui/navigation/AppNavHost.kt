@@ -23,12 +23,16 @@ import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import android.widget.Toast
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.launch
 import androidx.navigation.NavController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -84,8 +88,9 @@ private fun switchMainTab(navController: NavController, delta: Int) {
 
 /** 水平滑动手势：阈值 120px；不 consume 事件，避免影响内部横向滚动组件 */
 private const val SWIPE_THRESHOLD = 120f
-private fun Modifier.cardSwipe(onSwipeLeft: () -> Unit, onSwipeRight: () -> Unit): Modifier =
-    this.pointerInput(Unit) {
+private fun Modifier.cardSwipe(
+    key: Any, onSwipeLeft: () -> Unit, onSwipeRight: () -> Unit
+): Modifier = this.pointerInput(key) {
         var totalDrag = 0f
         var handled = false
         detectHorizontalDragGestures(
@@ -110,8 +115,23 @@ fun AppNavHost(
 ) {
     val navController = rememberNavController()
     val container = app.container
+    val scope = rememberCoroutineScope()
+    val context = LocalContext.current
     val currentRoute = navController.currentBackStackEntryAsState().value?.destination?.route
     val settings by container.settingsDataStore.settings.collectAsState(initial = AppSettings())
+
+    // V3.4 需求2：字幕页左右滑默认是「切换预置主题」，关闭该选项后才按全局手势切换页面。
+    val swipeMarqueeTheme: (Int) -> Unit = { delta ->
+        if (currentRoute == "marquee" && settings.marqueeSwipeTheme) {
+            scope.launch {
+                val label = container.settingsDataStore.stepMarqueeTheme(delta)
+                if (label != null) {
+                    Toast.makeText(context, "已切换主题：$label", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+    }
+    val isThemeSwipe = currentRoute == "marquee" && settings.marqueeSwipeTheme
 
     // V3.0 需求3：单 Activity 下从任意页面切后台再点小部件，NavHost 不会自动回倒计时页。
     // 此处显式导航到 countdown（保留其他页状态），然后再由 CountdownRoute 消费 deepLinkEventId。
@@ -153,14 +173,19 @@ fun AppNavHost(
     ) { padding ->
         Box(
             Modifier.fillMaxSize().cardSwipe(
+                key = "$currentRoute|${settings.marqueeSwipeTheme}",
                 onSwipeLeft = {
-                    // 小工具页左滑不切主卡片；帮助/关于页不参与
-                    if (!isToolSubRoute(currentRoute) && currentRoute != "help" && currentRoute != "about") {
-                        switchMainTab(navController, +1)
+                    when {
+                        // V3.4 需求2：字幕页且开启「左右滑切换预置主题」→ 下一主题
+                        isThemeSwipe -> swipeMarqueeTheme(+1)
+                        // 小工具页左滑不切主卡片；帮助/关于页不参与
+                        !isToolSubRoute(currentRoute) && currentRoute != "help" && currentRoute != "about" ->
+                            switchMainTab(navController, +1)
                     }
                 },
                 onSwipeRight = {
                     when {
+                        isThemeSwipe -> swipeMarqueeTheme(-1)
                         // V1.4 需求6：工具内小工具页右滑返回工具主界面
                         isToolSubRoute(currentRoute) -> {
                             if (!navController.popBackStack("tools", false)) {

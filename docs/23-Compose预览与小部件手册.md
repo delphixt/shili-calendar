@@ -41,7 +41,7 @@
 | V1.9 打字机文字 | 逐字速度、光标宽度/颜色 | 同上 | `TypewriterText` + `FxTuning.TYPEWRITER_*` |
 | V2.1 补间律动背景 | 不规则多边形→规则花环 | 同上 | `FullscreenEffect` `"TWEEN"` + `FxTuning.TWEEN_*` |
 | V2.1 烟花绽放 | 升空弹/爆裂/火花/爆闪 | 同上 | `FireworksEngine` + `FxTuning.FIREWORK_*` |
-| V2.8 数学公式飘动 | 由远及近微放大飘动的公式/符号/计算式，文字仍渐变 | 同上 | `MathDriftBackground` + `MATH_FORMULAS` + `FxTuning.MATH_BASE_SP` |
+| V2.8 数学公式飘动（V3.4 随机倾角） | 由远及近微放大、每条固定 ±15°~90° 倾斜（0~90° / -90~0°）飘动的 48 条公式/符号/计算式，文字仍渐变 | 同上 | `MathDriftBackground` + `MATH_FORMULAS` + `FxTuning.MATH_BASE_SP` / `MATH_ANGLE_MIN_DEG` / `MATH_ANGLE_MAX_DEG` |
 | V2.8 LED 点阵屏 | 灯珠阵列 + 暖橙红发光分段文字 + 扫描线 | 同上 | `BackdropLayer("LED_DISPLAY")` + `TickerText("LED_DISPLAY")` + `FxTuning.LED_DOT_STEP_DP` |
 | V3.2 逐字闪现·飞入汇聚 | 全色域柔和极光背景 + 珠白柔光文字 + 四段式循环预演（V3.3 停用重播按钮，资源保留） | 同上 | `CinematicAssemblePreview`、`CinematicGradientBackground`、`CinematicAssembleText` + `FxTuning.CINE_*` + `util/MarqueeThemes.kt` `CINEMATIC_ASSEMBLE` 主题 |
 | 倒计时卡片（小部件跳转高亮） | 高亮描边状态（点小部件条目定位后） | `ui/countdown/CountdownScreen.kt` | `EventCard` 的 `border = BorderStroke(2.dp, baseColor)` 与 `CountdownRoute` 的 `highlightEventId` |

@@ -214,8 +214,10 @@ private object FxTuning {
     const val MATRIX_SPEED_BASE = 0.22f        // 每列速度基准（行/帧）
     const val MATRIX_SPEED_STEP = 0.045f       // 每列速度差
 
-    // ---- 数学公式飘动 MATH_DRIFT（V2.9 加密：48 条公式/符号 + 基准字号收至 19sp）----
+    // ---- 数学公式飘动 MATH_DRIFT（V3.4：48 条公式 + 随机倾角 ±15°~90°）----
     const val MATH_BASE_SP = 19f               // 公式基准字号 sp（再乘以 0.78~1.20 实现微放大）
+    const val MATH_ANGLE_MIN_DEG = 15f         // 随机倾角绝对值下限（避开 0° 近似水平）
+    const val MATH_ANGLE_MAX_DEG = 90f         // 随机倾角绝对值上限：角度落在 0~90° 或 -90~0°
 
     // ---- LED 点阵屏 LED_DISPLAY（V3.1：超采样 + 硬阈值二值化，解决字形模糊）----
     const val LED_DOT_STEP_DP = 9f             // 背景灯珠栅格间距 dp（保持不变）
@@ -644,7 +646,8 @@ fun MarqueeTickerScreen(
                     .background(Color.Black.copy(alpha = 0.35f), RoundedCornerShape(50))
             ) { Icon(Icons.Filled.Settings, "字幕设置", tint = Color.White) }
             Text(
-                "点击字幕区域隐藏/显示界面 · 上滑打开字幕设置",
+                "点击隐藏/显示界面 · 上滑打开设置" +
+                    if (settings.marqueeSwipeTheme) " · 左右滑切换主题" else " · 左右滑切换页面",
                 color = Color.White.copy(alpha = 0.45f), fontSize = 11.sp,
                 modifier = Modifier.align(Alignment.BottomCenter).padding(8.dp)
             )
@@ -1270,10 +1273,12 @@ private fun MatrixRainBackground(modifier: Modifier = Modifier) {
 }
 
 /**
- * V2.8 数学公式飘动背景、V2.9 加密至 48 条：由远及近、微放大、缓慢飘动的数学公式 / 符号 / 计算式。
+ * V2.8 数学公式飘动背景、V2.9 加密至 48 条、V3.4 改为随机角度倾斜飘动。
  * 教学注释：
- *   - 每个公式拥有固定归一化坐标与深度 t=(phase + i/N) % 1；
+ *   - 每个公式拥有固定归一化坐标、固定倾角与深度 t=(phase + i/N) % 1；
  *   - 深度越大 → 字号微放大（0.78~1.20 倍）、向屏幕外扩散、亮度提高；
+ *   - V3.4：按公式序号固定哈希生成 ±15°~90° 倾角（落在 0~90° 或 -90~0°），
+ *     绕公式中心 rotate，不再清一色横向；同一公式每轮角度稳定不抖动；
  *   - 两端 alpha 由 sin(t·π) 归零，所以 phase 1→0 回绕时肉眼无跳变（无缝循环）。
  *   - 字幕文字仍由外层 textBrush 承担动态渐变，与本背景层完全独立。
  */
@@ -1329,7 +1334,14 @@ private fun MathDriftBackground(phase: Float, hue: Float, modifier: Modifier = M
                 shadow = Shadow(color = color.copy(alpha = 0.45f), blurRadius = 8f)
             )
             val layout = measurer.measure(MATH_FORMULAS[i], style = style)
-            drawText(layout, topLeft = Offset(cx - layout.size.width / 2f, cy - layout.size.height / 2f))
+            // V3.4：每条公式固定伪随机倾角，绝对值 15°~90°，正负各半（0~90° / -90~0°）
+            val absDeg = FxTuning.MATH_ANGLE_MIN_DEG +
+                (((i * 53 + 17) % (FxTuning.MATH_ANGLE_MAX_DEG - FxTuning.MATH_ANGLE_MIN_DEG).toInt() + 1))
+            val angle = if (((i * 29 + 7) % 2) == 0) absDeg else -absDeg
+            val pivot = Offset(cx, cy)
+            rotate(angle, pivot = pivot) {
+                drawText(layout, topLeft = Offset(cx - layout.size.width / 2f, cy - layout.size.height / 2f))
+            }
         }
     }
 }
@@ -2766,6 +2778,27 @@ private fun MarqueeSettingsPanel(
         }
         Text(
             "套用主题会同时设置文字/背景渐变、字体、特效、位置、速度与字号；列表自动定位当前主题。",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp)
+        )
+
+        // V3.4 需求2：字幕页左右滑行为（默认切换预置主题，可改为切换主页面）
+        Text("字幕页左右滑", style = MaterialTheme.typography.titleMedium,
+            modifier = Modifier.padding(top = 12.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(
+                selected = settings.marqueeSwipeTheme,
+                onClick = { scope.launch { store.setMarqueeSwipeTheme(true) } },
+                label = { Text("切换预置主题（默认）") }
+            )
+            FilterChip(
+                selected = !settings.marqueeSwipeTheme,
+                onClick = { scope.launch { store.setMarqueeSwipeTheme(false) } },
+                label = { Text("切换页面") }
+            )
+        }
+        Text(
+            "默认左右滑循环切换上面的预置主题并轻提示主题名；选「切换页面」则恢复全局左右滑切换主卡片。上下滑打开设置不受影响。",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp)
         )
