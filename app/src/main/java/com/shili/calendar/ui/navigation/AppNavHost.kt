@@ -22,16 +22,19 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
-import android.widget.Toast
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.launch
 import androidx.navigation.NavController
 import androidx.navigation.compose.NavHost
@@ -49,6 +52,7 @@ import com.shili.calendar.ui.marquee.MarqueeTickerScreen
 import com.shili.calendar.ui.settings.SettingsScreen
 import com.shili.calendar.ui.solarterm.SolarTermScreen
 import com.shili.calendar.util.CountdownVmFactory
+import com.shili.calendar.util.LocalSnackbarHost
 import com.shili.calendar.util.SettingsVmFactory
 
 private data class NavItem(val route: String, val label: String, val icon: androidx.compose.ui.graphics.vector.ImageVector)
@@ -116,9 +120,17 @@ fun AppNavHost(
     val navController = rememberNavController()
     val container = app.container
     val scope = rememberCoroutineScope()
-    val context = LocalContext.current
     val currentRoute = navController.currentBackStackEntryAsState().value?.destination?.route
     val settings by container.settingsDataStore.settings.collectAsState(initial = AppSettings())
+
+    // V3.6 需求6：全局轻提示改用 Snackbar——无图标，且 Scaffold 默认显示在底部选项卡上方
+    val snackbarHostState = remember { SnackbarHostState() }
+
+    // V3.6 需求7：工具页计算结果提升到 Activity 级，返回页面不清空；回工具首页统一清空
+    val toolsResults = viewModel<ToolsResultViewModel>().holder
+    LaunchedEffect(currentRoute) {
+        if (currentRoute == "tools") toolsResults.clearAll()
+    }
 
     // V3.4 需求2 / V3.5 需求2：字幕页左右滑默认是「切换预置主题」，
     // 开关已迁至全局设置页（SettingsScreen），关闭该选项后才按全局手势切换页面。
@@ -127,7 +139,7 @@ fun AppNavHost(
             scope.launch {
                 val label = container.settingsDataStore.stepMarqueeTheme(delta)
                 if (label != null) {
-                    Toast.makeText(context, "已切换主题：$label", Toast.LENGTH_SHORT).show()
+                    snackbarHostState.showSnackbar("已切换主题：$label")
                 }
             }
         }
@@ -145,6 +157,7 @@ fun AppNavHost(
     val marqueeFullscreen = currentRoute == "marquee" && settings.marqueeFullscreen
 
     Scaffold(
+        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         bottomBar = {
             // 全屏字幕页与帮助/关于页隐藏底部导航栏
             if (!marqueeFullscreen && currentRoute != "help" && currentRoute != "about") {
@@ -199,12 +212,13 @@ fun AppNavHost(
                 }
             )
         ) {
+            // V3.6 需求6：向全部页面下发 SnackbarHost，复制成功等轻提示统一显示在底部选项卡上方
+            CompositionLocalProvider(LocalSnackbarHost provides snackbarHostState) {
             NavHost(
                 navController = navController,
                 startDestination = "countdown",
                 modifier = if (marqueeFullscreen) Modifier else Modifier.padding(padding)
-            ) {
-                // V2.3 需求5/6：点小部件空白 deepLinkEventId=-1 → 直接进倒计时首页；
+            ) {                // V2.3 需求5/6：点小部件空白 deepLinkEventId=-1 → 直接进倒计时首页；
                 // 点某条 deepLinkEventId>0 → 进倒计时首页并滚动高亮该条目（不直接弹编辑框）
                 composable("countdown") {
                     CountdownRoute(
@@ -217,11 +231,12 @@ fun AppNavHost(
                 }
                 composable("solarterm") { SolarTermScreen(gateway = container.calendarGateway) }
                 composable("tools") { ToolsHubScreen(navController) }
-                composable("compute") { DateComputeScreen(gateway = container.calendarGateway) }
-                composable("interval") { IntervalScreen(gateway = container.calendarGateway) }
+                // V3.6 需求7：四个小工具页的结果状态全部提升到 Activity 级 ToolsResultsHolder
+                composable("compute") { DateComputeScreen(gateway = container.calendarGateway, results = toolsResults) }
+                composable("interval") { IntervalScreen(gateway = container.calendarGateway, results = toolsResults) }
                 // V1.5 需求4：两个完全独立的工具页面（无 Tab）
-                composable("converter") { LunarSolarScreen(gateway = container.calendarGateway) }
-                composable("zodiac") { ZodiacAgeScreen(gateway = container.calendarGateway) }
+                composable("converter") { LunarSolarScreen(gateway = container.calendarGateway, results = toolsResults) }
+                composable("zodiac") { ZodiacAgeScreen(gateway = container.calendarGateway, results = toolsResults) }
                 composable("marquee") {
                     MarqueeTickerScreen(
                         settingsFlow = container.settingsDataStore.settings,
@@ -238,6 +253,7 @@ fun AppNavHost(
                 }
                 composable("help") { HelpScreen(onBack = { navController.popBackStack() }) }
                 composable("about") { AboutScreen(onBack = { navController.popBackStack() }) }
+            }
             }
         }
     }
