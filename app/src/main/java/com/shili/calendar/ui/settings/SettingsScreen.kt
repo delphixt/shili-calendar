@@ -61,7 +61,6 @@ fun SettingsScreen(
         settings = settings,
         onTheme = { vm.setTheme(it) },
         onShowLunar = { vm.setShowLunar(it) },
-        onDefaultSort = { vm.setDefaultSort(it) },
         onShowExpired = { vm.setShowExpired(it) },
         onSwipeTheme = { vm.setMarqueeSwipeTheme(it) },
         onAddWidget = {
@@ -247,7 +246,6 @@ private fun SettingsBody(
     settings: AppSettings,
     onTheme: (String) -> Unit,
     onShowLunar: (Boolean) -> Unit,
-    onDefaultSort: (String) -> Unit,
     onShowExpired: (Boolean) -> Unit,
     onSwipeTheme: (Boolean) -> Unit,
     onAddWidget: () -> Unit,
@@ -278,7 +276,7 @@ private fun SettingsBody(
             modifier = Modifier.padding(top = 4.dp)
         )
 
-        Divider(Modifier.padding(vertical = 16.dp))
+//        Divider(Modifier.padding(vertical = 16.dp))
 
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text("倒计时卡片显示农历", modifier = Modifier.weight(1f))
@@ -287,20 +285,9 @@ private fun SettingsBody(
 
         Divider(Modifier.padding(vertical = 16.dp))
 
-        Text("必要设置", style = MaterialTheme.typography.titleMedium)
-        Text("倒计时默认排序", style = MaterialTheme.typography.bodyMedium,
-            modifier = Modifier.padding(top = 8.dp))
-        Row {
-            listOf("DATE" to "日期", "DAYS" to "剩余", "TITLE" to "名称", "CREATE" to "创建").forEach { (value, label) ->
-                FilterChip(
-                    selected = settings.defaultSort == value,
-                    onClick = { onDefaultSort(value) },
-                    label = { Text(label) },
-                    modifier = Modifier.padding(end = 8.dp)
-                )
-            }
-        }
-        Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        // V3.6.1：默认排序入口已移除，排序统一在倒计时页操作（DataStore 字段保留供小部件与初始排序使用）
+        Text("倒计时", style = MaterialTheme.typography.titleMedium)
+        Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("显示已过期倒计时（始终排在列表末尾）", modifier = Modifier.weight(1f))
             Switch(checked = settings.showExpired, onCheckedChange = onShowExpired)
         }
@@ -337,29 +324,32 @@ private fun SettingsBody(
             subtitle = "可选 2×2 / 3×2 / 3×3 / 4×3（默认 3×3）；小米/HyperOS 先引导权限",
             onClick = onAddWidget
         )
-        SettingsRowDivider()
+
         Text(
             "· 主题跟随APP实时变化。\n" +
-                "· 点上方入口可先选尺寸（默认 3×3），再由系统弹确认框；四档「倒计时 2×2 / 3×2 / 3×3 / 4×3」放置后也可拖动边角缩放。\n" +
-                "· 自动刷新：系统每 30 分钟 + 每日零点 + App 内改动即时同步，无需常驻后台服务。\n" +
-                "· 手动刷新：点小部件右上角「↻」立即更新（国产 ROM 冻结后台时可用）。\n" +
-                "· 点小部件空白处打开倒计时首页；点某一条会在APP定位并高亮该条目。",
+                    "· 尺寸默认 3×3，放置后也可拖动边角缩放。\n" + // "· 点上方入口可先选尺寸（默认 3×3），再由系统弹确认框；四档「倒计时 2×2 / 3×2 / 3×3 / 4×3」放置后也可拖动边角缩放。\n" +
+                    "· 自动刷新：系统每 30 分钟 + 每日零点 + App 内改动即时同步，无需常驻后台服务。\n" +
+                    "· 手动刷新：点小部件右上角「↻」立即更新（国产 ROM 冻结后台时可用）。\n" +
+                    "· 点小部件空白处打开倒计时首页；点某一条会在APP定位并高亮该条目。",
+
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(top = 6.dp)
         )
+//        SettingsRowDivider()
+
         TextButton(onClick = onRefreshWidget) { Text("立即刷新已添加的小部件") }
 
         Divider(Modifier.padding(vertical = 16.dp))
 
-        Text("其他", style = MaterialTheme.typography.titleMedium)
+        Text("帮助", style = MaterialTheme.typography.titleMedium)
         SettingsEntry("帮助", "常见问题与口径说明", onHelp)
-        SettingsRowDivider()
+//        SettingsRowDivider()
         SettingsEntry("关于", "版本信息与历法内核说明", onAbout)
 
         Spacer(Modifier.height(24.dp))
-        Text("其余流光字幕设置已移至字幕页右上角齿轮中。",
-            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+//        Text("其余流光字幕设置已移至字幕页右上角齿轮中。",
+//            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Text("配置文件位置：/data/data/com.shili.calendar/files/datastore/app_config.pb",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
@@ -390,7 +380,7 @@ private fun SettingsScreenPreview() {
     ShiLiTheme {
         SettingsBody(
             settings = AppSettings(),
-            onTheme = {}, onShowLunar = {}, onDefaultSort = {}, onShowExpired = {}, onSwipeTheme = {},
+            onTheme = {}, onShowLunar = {}, onShowExpired = {}, onSwipeTheme = {},
             onAddWidget = {}, onRefreshWidget = {}, onHelp = {}, onAbout = {}
         )
     }
