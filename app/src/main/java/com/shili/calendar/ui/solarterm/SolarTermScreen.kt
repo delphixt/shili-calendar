@@ -168,15 +168,21 @@ fun SolarTermScreen(gateway: CalendarGateway) {
             }
         }
         Text(
-            "用法：点击中间年份可就地输入，点右侧 ✓ 确定 / ✗ 取消（或键盘回车/Done 提交、Esc 取消）；双击年份返回今年；也可用上/下一年按钮。",
+            "用法：点击中间年份可输入；双击年份返回今年。", //"用法：点击中间年份可就地输入，点右侧 ✓ 确定 / ✗ 取消（或键盘回车/Done 提交、Esc 取消）；双击年份返回今年；也可用上/下一年按钮。",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(top = 2.dp)
         )
         val today = gateway.today()
         val todayTerm = gateway.termOf(today)
-        Text("今日节气：$todayTerm", style = MaterialTheme.typography.bodyLarge,
+        Text("当前节气：$todayTerm", style = MaterialTheme.typography.bodyLarge,
             color = termColor(todayTerm), modifier = Modifier.padding(vertical = 4.dp))
+        // V3.6 需求8：当前节气下方显示当前数九/三伏（冬季数九、夏季三伏，其余时节为空）
+        val seasonalNote = remember(today) { gateway.extrasOf(today).seasonalNote }
+        seasonalNote?.let { note ->
+            Text("数九/三伏：$note", style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(bottom = 2.dp))
+        }
 
         // V1.3 需求4：下一节气倒计时（含精确交接时刻）
         val next = remember(today) { gateway.nextTermAfter(today) }
@@ -237,16 +243,19 @@ private fun TermRow(
                     val duration = nextDate?.let {
                         java.time.temporal.ChronoUnit.DAYS.between(term.solarDate, it)
                     }
+                    // 阳历下方显示农历：solarToLunar 返回"农历丙午年十一月初十"（自带"农历"前缀），不再加标签
+                    Text(gateway.solarToLunar(term.solarDate), style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text(
                         if (duration != null) "本节气持续：$duration 天" else "本节气持续：见下一年",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    Text(
-                        "儒略日数（起点：公元前4713年1月1日12:00）：${gateway.julianDayOf(term.solarDate)}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+//                    Text(
+//                        "儒略日数（起点：公元前4713年1月1日12:00）：${gateway.julianDayOf(term.solarDate)}",
+//                        style = MaterialTheme.typography.bodySmall,
+//                        color = MaterialTheme.colorScheme.onSurfaceVariant
+//                    )
                 }
                 AssistChip(
                     onClick = {},
@@ -264,7 +273,7 @@ private fun TermRow(
                     menuExpanded = false
                     copy(
                         "节气：${term.name}",
-                        "${term.name}｜交接：${term.exactTime}｜阳历：${term.solarDate}｜儒略日数：${gateway.julianDayOf(term.solarDate)}"
+                        "${term.name}｜交接：${term.exactTime}｜阳历：${term.solarDate}｜${gateway.solarToLunar(term.solarDate)}｜儒略日数：${gateway.julianDayOf(term.solarDate)}"
                     )
                 }
             )
