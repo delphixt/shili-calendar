@@ -36,10 +36,18 @@ fun HelpScreen(onBack: () -> Unit) {
                 "点击顶部中间的年份可输入任意年份查询；双击该年份可一键返回今年。"
             ))
             HelpSection("互查工具", listOf(
-                "农历↔阳历互查结果含星期、农历月天数、闰月、干支纪年、生肖、当日节气、本月节气及交接时刻。",
+                "农历↔阳历互查结果含星期、农历月天数、闰月、干支纪年、生肖、当前节气、本月节气及交接时刻。",
                 "生肖年龄可分别按出生阳历日期或农历日期查询，年份范围 1900-2050；结果同时给出对应的阳历与农历日期。",
+                "生肖→年份反查结果可直接点击复制，字体加大便于阅读。",
                 "生肖分界标准：农历正月初一（民俗标准）。",
                 "在小工具页右滑可返回工具主界面；点击底部「工具」也可返回。"
+            ))
+            HelpSection("工具结果与轻提示", listOf(
+                "日期推算/间隔计算/互查页的查询按钮旁均有「清空」按钮，可一键清除结果。",
+                "计算结果保留：从计算页切到其它页面再回来，结果不丢失；回到工具首页时统一清空。",
+                "起止日的阳历日数/儒略日数在各自「常用历法信息」中显示；点击任意结果行可复制该行单条结果。",
+                "复制成功等轻提示显示在底部选项卡上方、无图标，尽量不遮挡底部导航。",
+                "节气页「当前节气」下新增一行「数九/三伏」，冬季显示数九、夏季显示三伏。"
             ))
             HelpSection("流光字幕", listOf(
                 "滚动字幕的所有设置都在字幕页右上角齿轮中：速度、字体、字号、文字/背景颜色、特效、真全屏、两遍间隔。",
@@ -93,7 +101,7 @@ fun AboutScreen(onBack: () -> Unit) {
     }) { pad ->
         Column(Modifier.padding(pad).padding(16.dp).verticalScroll(rememberScrollState())) {
             Text("时历 · ShiLi Calendar", style = MaterialTheme.typography.headlineMedium)
-            Text("版本 3.5.0（公式角度归零横向、左右滑选项迁至全局设置）",
+            Text("版本 3.6.0（工具结果保留与清空、数九/三伏显示、轻提示优化）",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
             Spacer(Modifier.height(16.dp))
