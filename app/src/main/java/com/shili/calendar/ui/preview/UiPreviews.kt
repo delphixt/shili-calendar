@@ -25,6 +25,7 @@ import com.shili.calendar.ui.converter.ZodiacAgeScreen
 import com.shili.calendar.ui.interval.IntervalScreen
 import com.shili.calendar.ui.navigation.AboutScreen
 import com.shili.calendar.ui.navigation.HelpScreen
+import com.shili.calendar.ui.navigation.ToolsResultsHolder
 import com.shili.calendar.ui.solarterm.SolarTermScreen
 import com.shili.calendar.ui.theme.ShiLiTheme
 
@@ -37,25 +38,25 @@ private fun SolarTermPreview() {
 @Preview(name = "日期推算", showBackground = true, showSystemUi = true)
 @Composable
 private fun DateComputePreview() {
-    ShiLiTheme { DateComputeScreen(gateway = CalendarGateway()) }
+    ShiLiTheme { DateComputeScreen(gateway = CalendarGateway(), results = ToolsResultsHolder()) }
 }
 
 @Preview(name = "天数间隔计算", showBackground = true, showSystemUi = true)
 @Composable
 private fun IntervalPreview() {
-    ShiLiTheme { IntervalScreen(gateway = CalendarGateway()) }
+    ShiLiTheme { IntervalScreen(gateway = CalendarGateway(), results = ToolsResultsHolder()) }
 }
 
 @Preview(name = "农历阳历互查", showBackground = true, showSystemUi = true)
 @Composable
 private fun LunarSolarPreview() {
-    ShiLiTheme { LunarSolarScreen(gateway = CalendarGateway()) }
+    ShiLiTheme { LunarSolarScreen(gateway = CalendarGateway(), results = ToolsResultsHolder()) }
 }
 
 @Preview(name = "生肖年龄互查", showBackground = true, showSystemUi = true)
 @Composable
 private fun ZodiacAgePreview() {
-    ShiLiTheme { ZodiacAgeScreen(gateway = CalendarGateway()) }
+    ShiLiTheme { ZodiacAgeScreen(gateway = CalendarGateway(), results = ToolsResultsHolder()) }
 }
 
 @Preview(name = "帮助", showBackground = true, showSystemUi = true)
