@@ -30,8 +30,11 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
@@ -173,16 +176,23 @@ fun SolarTermScreen(gateway: CalendarGateway) {
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(top = 2.dp)
         )
+        // V3.6 需求8 / V3.6.1：当前节气与数九/三伏同行；无数九/三伏时不留分隔符与占位文案
         val today = gateway.today()
         val todayTerm = gateway.termOf(today)
-        Text("当前节气：$todayTerm", style = MaterialTheme.typography.bodyLarge,
-            color = termColor(todayTerm), modifier = Modifier.padding(vertical = 4.dp))
-        // V3.6 需求8：当前节气下方显示当前数九/三伏（冬季数九、夏季三伏，其余时节为空）
         val seasonalNote = remember(today) { gateway.extrasOf(today).seasonalNote }
-        seasonalNote?.let { note ->
-            Text("数九/三伏：$note", style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(bottom = 2.dp))
+        val currentLine = buildAnnotatedString {
+            append("当前节气：$todayTerm")
+            if (!seasonalNote.isNullOrBlank()) {
+                withStyle(SpanStyle(color = MaterialTheme.colorScheme.onSurfaceVariant)) {
+                    append("  ·  ")
+                }
+                withStyle(SpanStyle(color = MaterialTheme.colorScheme.primary)) {
+                    append(seasonalNote)
+                }
+            }
         }
+        Text(currentLine, style = MaterialTheme.typography.bodyLarge,
+            color = termColor(todayTerm), modifier = Modifier.padding(vertical = 4.dp))
 
         // V1.3 需求4：下一节气倒计时（含精确交接时刻）
         val next = remember(today) { gateway.nextTermAfter(today) }
