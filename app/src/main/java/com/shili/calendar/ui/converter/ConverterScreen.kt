@@ -30,6 +30,7 @@ import com.shili.calendar.core.CalendarGateway
 import com.shili.calendar.core.DateDetail
 import com.shili.calendar.core.ZodiacResult
 import com.shili.calendar.ui.common.DateInfoSection
+import com.shili.calendar.ui.navigation.ToolsResultsHolder
 import com.shili.calendar.util.DatePickerField
 import com.shili.calendar.util.LunarMonthDaySelectors
 import com.shili.calendar.util.rememberCopyText
@@ -46,9 +47,10 @@ private const val YEAR_TO = 2050
 /**
  * 农历阳历互查工具——独立入口，无 Tab。
  * 支持阳历→农历、农历→阳历双向转换，结果含星期/闰月/干支/生肖/节气等增强字段。
+ * V3.6：结果提升到 ToolsResultsHolder（返回页面不清空），查询行增加"清空"按钮与复制说明。
  */
 @Composable
-fun LunarSolarScreen(gateway: CalendarGateway) {
+fun LunarSolarScreen(gateway: CalendarGateway, results: ToolsResultsHolder) {
     val copy = rememberCopyText()
     Column(Modifier.fillMaxSize().padding(16.dp).verticalScroll(rememberScrollState())) {
         Text("农历阳历互查", style = MaterialTheme.typography.headlineMedium)
@@ -57,12 +59,21 @@ fun LunarSolarScreen(gateway: CalendarGateway) {
         Text("阳历 → 农历", style = MaterialTheme.typography.titleMedium,
             modifier = Modifier.padding(top = 12.dp))
         var solarDate by remember { mutableStateOf(gateway.today()) }
-        var solarDetail by remember { mutableStateOf<DateDetail?>(null) }
         DatePickerField("阳历日期", solarDate, { solarDate = it }, Modifier.fillMaxWidth().padding(top = 8.dp))
-        Button(onClick = { solarDetail = gateway.detailOf(solarDate) }, modifier = Modifier.padding(top = 8.dp)) {
-            Text("查农历")
+        Row(Modifier.padding(top = 8.dp)) {
+            Button(onClick = { results.solarDetail.value = gateway.detailOf(solarDate) }) {
+                Text("查农历")
+            }
+            results.solarDetail.value?.let {
+                Spacer(Modifier.width(8.dp))
+                OutlinedButton(onClick = { results.solarDetail.value = null }) { Text("清空") }
+            }
         }
-        solarDetail?.let { DetailCard("农历结果", it, copy) }
+        Text("点击任意结果行可复制该行单条结果",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 6.dp))
+        results.solarDetail.value?.let { DetailCard("农历结果", it, copy) }
 
         Spacer(Modifier.height(24.dp))
 
@@ -72,8 +83,7 @@ fun LunarSolarScreen(gateway: CalendarGateway) {
         var lm by remember { mutableStateOf("1") }
         var ld by remember { mutableStateOf("1") }
         var leap by remember { mutableStateOf(false) }
-        var lunarDetail by remember { mutableStateOf<DateDetail?>(null) }
-        var lunarError by remember { mutableStateOf("") }
+        var lunarError by results.lunarError
         // V2.2 需求4：月/日默认下拉选择，也保留手动输入模式
         var useLunarPicker by remember { mutableStateOf(true) }
 
@@ -150,40 +160,50 @@ fun LunarSolarScreen(gateway: CalendarGateway) {
                 }, enabled = true)
             }
         }
-        Button(onClick = {
-            val y = ly.toIntOrNull()
-            val m = lm.toIntOrNull()
-            val d = ld.toIntOrNull()
-            when {
-                y == null || y !in YEAR_FROM..YEAR_TO ->
-                    { lunarError = "请输入 $YEAR_FROM-$YEAR_TO 年内的农历年"; lunarDetail = null }
-                m == null || m !in 1..12 ->
-                    { lunarError = "农历月须为 1-12 的整数"; lunarDetail = null }
-                d == null || d !in 1..30 ->
-                    { lunarError = "农历日须为 1-30 的整数"; lunarDetail = null }
-                else -> {
-                    // 需求2：日期不存在（如某月无 30 号、闰月非法）时捕获异常并友好提示，绝不崩溃
-                    val month = if (leapEffective) -m else m
-                    val result = runCatching { gateway.lunarToSolar(y, month, d) }
-                    result.onSuccess { solar ->
-                        lunarError = ""
-                        lunarDetail = gateway.detailOf(solar)
-                    }.onFailure { e ->
-                        lunarDetail = null
-                        lunarError = when {
-                            leap -> "该农历年没有闰${m}月，或该月无第 ${d} 天，请检查输入"
-                            else -> "该农历日期不存在（${y}年${m}月可能无第 ${d} 天），请检查输入"
+        Row(Modifier.padding(top = 8.dp)) {
+            Button(onClick = {
+                val y = ly.toIntOrNull()
+                val m = lm.toIntOrNull()
+                val d = ld.toIntOrNull()
+                when {
+                    y == null || y !in YEAR_FROM..YEAR_TO ->
+                        { lunarError = "请输入 $YEAR_FROM-$YEAR_TO 年内的农历年"; results.lunarDetail.value = null }
+                    m == null || m !in 1..12 ->
+                        { lunarError = "农历月须为 1-12 的整数"; results.lunarDetail.value = null }
+                    d == null || d !in 1..30 ->
+                        { lunarError = "农历日须为 1-30 的整数"; results.lunarDetail.value = null }
+                    else -> {
+                        // 需求2：日期不存在（如某月无 30 号、闰月非法）时捕获异常并友好提示，绝不崩溃
+                        val month = if (leapEffective) -m else m
+                        val result = runCatching { gateway.lunarToSolar(y, month, d) }
+                        result.onSuccess { solar ->
+                            lunarError = ""
+                            results.lunarDetail.value = gateway.detailOf(solar)
+                        }.onFailure { e ->
+                            results.lunarDetail.value = null
+                            lunarError = when {
+                                leap -> "该农历年没有闰${m}月，或该月无第 ${d} 天，请检查输入"
+                                else -> "该农历日期不存在（${y}年${m}月可能无第 ${d} 天），请检查输入"
+                            }
                         }
                     }
                 }
+            }) { Text("查阳历") }
+            results.lunarDetail.value?.let {
+                Spacer(Modifier.width(8.dp))
+                OutlinedButton(onClick = { results.lunarDetail.value = null; lunarError = "" }) { Text("清空") }
             }
-        }, modifier = Modifier.padding(top = 8.dp)) { Text("查阳历") }
+        }
+        Text("点击任意结果行可复制该行单条结果",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 6.dp))
 
         if (lunarError.isNotBlank()) {
             Text(lunarError, color = MaterialTheme.colorScheme.error,
                 style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 4.dp))
         }
-        lunarDetail?.let { DetailCard("阳历结果", it, copy) }
+        results.lunarDetail.value?.let { DetailCard("阳历结果", it, copy) }
 
         Spacer(Modifier.height(24.dp))
     }
@@ -196,10 +216,12 @@ fun LunarSolarScreen(gateway: CalendarGateway) {
 /**
  * 生肖年龄互查工具——独立入口，无 Tab。
  * 出生日期可切换阳历/农历；生肖下拉选择；年份区间 1900~2050 反查年份。
+ * V3.6：结果提升到 ToolsResultsHolder（返回页面不清空），查询行增加"清空"按钮与复制说明；
+ *       生肖→年份结果字体加大（bodyLarge）。
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ZodiacAgeScreen(gateway: CalendarGateway) {
+fun ZodiacAgeScreen(gateway: CalendarGateway, results: ToolsResultsHolder) {
     val copy = rememberCopyText()
     Column(Modifier.fillMaxSize().padding(16.dp).verticalScroll(rememberScrollState())) {
         Text("生肖年龄互查", style = MaterialTheme.typography.headlineMedium)
@@ -210,8 +232,7 @@ fun ZodiacAgeScreen(gateway: CalendarGateway) {
         var lm by remember { mutableStateOf("1") }
         var ld by remember { mutableStateOf("1") }
         var leap by remember { mutableStateOf(false) }
-        var result by remember { mutableStateOf<ZodiacResult?>(null) }
-        var error by remember { mutableStateOf("") }
+        var error by results.zodiacError
         var useBirthPicker by remember { mutableStateOf(true) }
 
         // V1.6 需求1（生肖页同样）：派生 leapAllowed，开关显示状态当帧即受约束
@@ -292,36 +313,46 @@ fun ZodiacAgeScreen(gateway: CalendarGateway) {
             }
         }
 
-        Button(onClick = {
-            if (!useLunarBirth) {
-                error = ""; result = gateway.zodiacOf(birthSolar)
-            } else {
-                val y = ly.toIntOrNull(); val m = lm.toIntOrNull(); val d = ld.toIntOrNull()
-                when {
-                    y == null || y !in YEAR_FROM..YEAR_TO -> { error = "请输入 $YEAR_FROM-$YEAR_TO 年内的农历年"; result = null }
-                    m == null || m !in 1..12 -> { error = "农历月须为 1-12 的整数"; result = null }
-                    d == null || d !in 1..30 -> { error = "农历日须为 1-30 的整数"; result = null }
-                    else -> {
-                        val birth = runCatching {
-                            gateway.lunarToSolar(y, if (leapEffective) -m else m, d)
-                        }.getOrNull()
-                        if (birth == null) {
-                            error = "该农历出生日期不存在（${y}年${m}月可能无第 ${d} 天），请检查输入"
-                            result = null
-                        } else {
-                            error = ""; result = gateway.zodiacOf(birth)
+        Row(Modifier.padding(top = 12.dp)) {
+            Button(onClick = {
+                if (!useLunarBirth) {
+                    error = ""; results.zodiacResult.value = gateway.zodiacOf(birthSolar)
+                } else {
+                    val y = ly.toIntOrNull(); val m = lm.toIntOrNull(); val d = ld.toIntOrNull()
+                    when {
+                        y == null || y !in YEAR_FROM..YEAR_TO -> { error = "请输入 $YEAR_FROM-$YEAR_TO 年内的农历年"; results.zodiacResult.value = null }
+                        m == null || m !in 1..12 -> { error = "农历月须为 1-12 的整数"; results.zodiacResult.value = null }
+                        d == null || d !in 1..30 -> { error = "农历日须为 1-30 的整数"; results.zodiacResult.value = null }
+                        else -> {
+                            val birth = runCatching {
+                                gateway.lunarToSolar(y, if (leapEffective) -m else m, d)
+                            }.getOrNull()
+                            if (birth == null) {
+                                error = "该农历出生日期不存在（${y}年${m}月可能无第 ${d} 天），请检查输入"
+                                results.zodiacResult.value = null
+                            } else {
+                                error = ""; results.zodiacResult.value = gateway.zodiacOf(birth)
+                            }
                         }
                     }
                 }
+            }) { Text("查生肖与年龄") }
+            results.zodiacResult.value?.let {
+                Spacer(Modifier.width(8.dp))
+                OutlinedButton(onClick = { results.zodiacResult.value = null; error = "" }) { Text("清空") }
             }
-        }, modifier = Modifier.padding(top = 12.dp)) { Text("查生肖与年龄") }
+        }
+        Text("点击任意结果行可复制该行单条结果",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 6.dp))
 
         if (error.isNotBlank()) {
             Text(error, color = MaterialTheme.colorScheme.error,
                 style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 4.dp))
         }
 
-        result?.let { r ->
+        results.zodiacResult.value?.let { r ->
             Card(Modifier.fillMaxWidth().padding(top = 12.dp)) {
                 Column(Modifier.padding(16.dp)) {
                     Text("生肖：${r.zodiac}", style = MaterialTheme.typography.titleLarge)
@@ -350,7 +381,7 @@ fun ZodiacAgeScreen(gateway: CalendarGateway) {
 
         var expanded by remember { mutableStateOf(false) }
         var selectedZodiac by remember { mutableStateOf(ZODIACS[6]) } // 默认"马"
-        var years by remember { mutableStateOf("") }
+        var years by results.zodiacYears
 
         ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { expanded = it }) {
             OutlinedTextField(
@@ -365,10 +396,21 @@ fun ZodiacAgeScreen(gateway: CalendarGateway) {
                 }
             }
         }
-        Button(onClick = {
-            years = gateway.yearsOfZodiac(selectedZodiac, YEAR_FROM, YEAR_TO).joinToString("、")
-        }, modifier = Modifier.padding(top = 8.dp)) { Text("查年份") }
-        Text(years, style = MaterialTheme.typography.bodyMedium,
+        Row(Modifier.padding(top = 8.dp)) {
+            Button(onClick = {
+                years = gateway.yearsOfZodiac(selectedZodiac, YEAR_FROM, YEAR_TO).joinToString("、")
+            }) { Text("查年份") }
+            if (years.isNotBlank()) {
+                Spacer(Modifier.width(8.dp))
+                OutlinedButton(onClick = { years = "" }) { Text("清空") }
+            }
+        }
+        Text("点击结果行可复制全部年份",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 6.dp))
+        // V3.6 需求5：年份结果字体加大（bodyMedium → bodyLarge）
+        Text(years, style = MaterialTheme.typography.bodyLarge,
             modifier = Modifier.padding(top = 8.dp).clickable(enabled = years.isNotBlank()) {
                 copy("生肖年份结果", years)
             })
@@ -399,7 +441,7 @@ private fun DetailCard(title: String, detail: DateDetail, copy: (String, String)
             DetailRow("是否闰月", if (detail.isLeapMonth) "是 · ${detail.lunarMonthName}" else "否", copy)
             DetailRow("干支纪年", detail.ganzhiYear, copy)
             DetailRow("生肖", detail.zodiac, copy)
-            DetailRow("当日节气", detail.todayTerm, copy)
+            DetailRow("当前节气", detail.todayTerm, copy)
             Spacer(Modifier.height(6.dp))
             Text("本月节气及交接时刻", style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -412,8 +454,6 @@ private fun DetailCard(title: String, detail: DateDetail, copy: (String, String)
                 }
             }
             DateInfoSection(detail.extras, copy)
-            Text("点击任意结果行即可复制", style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
         }
     }
 }
@@ -426,7 +466,7 @@ private fun detailText(d: DateDetail): String = buildString {
     appendLine("是否闰月：${if (d.isLeapMonth) "是" else "否"}")
     appendLine("干支纪年：${d.ganzhiYear}")
     appendLine("生肖：${d.zodiac}")
-    appendLine("当日节气：${d.todayTerm}")
+    appendLine("当前节气：${d.todayTerm}")
     d.monthTerms.forEach { appendLine("${it.name}：${it.solarDate} ${it.exactTime}") }
     val e = d.extras
     appendLine("星座：${e.constellation}座")
