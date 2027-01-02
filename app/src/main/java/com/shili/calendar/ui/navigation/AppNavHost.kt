@@ -8,6 +8,7 @@
  */
 package com.shili.calendar.ui.navigation
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -22,6 +23,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -157,7 +159,13 @@ fun AppNavHost(
     val marqueeFullscreen = currentRoute == "marquee" && settings.marqueeFullscreen
 
     Scaffold(
-        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+        // V3.7 需求1：点击轻提示框内即关闭；clickable 仅作用于 Snackbar 自身 bounds，
+        // 点击框外或其他界面不会触发 dismiss。
+        snackbarHost = {
+            SnackbarHost(hostState = snackbarHostState) { data ->
+                Snackbar(snackbarData = data, modifier = Modifier.clickable { data.dismiss() })
+            }
+        },
         bottomBar = {
             // 全屏字幕页与帮助/关于页隐藏底部导航栏
             if (!marqueeFullscreen && currentRoute != "help" && currentRoute != "about") {
