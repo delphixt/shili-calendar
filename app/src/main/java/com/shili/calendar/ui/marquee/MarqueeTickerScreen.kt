@@ -79,6 +79,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke as CanvasStroke
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.SpanStyle
@@ -583,7 +584,8 @@ fun MarqueeTickerScreen(
                     Modifier.fillMaxWidth().padding(horizontal = 24.dp),
                     if (useContrastFinal) outlineColor else null,
                     if (useContrastFinal) plateColor else null,
-                    static = true
+                    static = true,
+                    fontPath = settings.marqueeFontPath
                 )
             } else {
                 Row(
@@ -596,21 +598,24 @@ fun MarqueeTickerScreen(
                         displayText, settings.marqueeFontSize, textColor, textBrush, fontFamily,
                         settings.marqueeEffect, p, Modifier.onSizeChanged { segmentWidth = it.width },
                         if (useContrastFinal) outlineColor else null,
-                        if (useContrastFinal) plateColor else null
+                        if (useContrastFinal) plateColor else null,
+                        fontPath = settings.marqueeFontPath
                     )
                     Spacer(Modifier.width(gapDp))
                     TickerText(
                         displayText, settings.marqueeFontSize, textColor, textBrush, fontFamily,
                         settings.marqueeEffect, p, Modifier,
                         if (useContrastFinal) outlineColor else null,
-                        if (useContrastFinal) plateColor else null
+                        if (useContrastFinal) plateColor else null,
+                        fontPath = settings.marqueeFontPath
                     )
                     Spacer(Modifier.width(gapDp))
                     TickerText(
                         displayText, settings.marqueeFontSize, textColor, textBrush, fontFamily,
                         settings.marqueeEffect, p, Modifier,
                         if (useContrastFinal) outlineColor else null,
-                        if (useContrastFinal) plateColor else null
+                        if (useContrastFinal) plateColor else null,
+                        fontPath = settings.marqueeFontPath
                     )
                     Spacer(Modifier.width(gapDp))
                 }
@@ -1047,40 +1052,30 @@ private fun BackdropLayer(
                 )
             }
             "LED_DISPLAY" -> {
-                // V3.1 LED 点阵屏：深黑红面板 + 未点亮灯珠阵列 + 缓慢扫描高光；
-                // 文字由 TickerText 的 LedPixelText 以独立高亮点阵方块绘制。
-                drawRect(Color(0xFF080405), size = size)
-                drawRect(
-                    brush = Brush.radialGradient(
-                        listOf(Color(0x331E0605), Color(0x00000000)),
-                        center = Offset(w * 0.5f, h * 0.5f), radius = maxOf(w, h) * 0.75f
-                    ), size = size
-                )
-                val step = FxTuning.LED_DOT_STEP_DP * density
-                val dotR = (step * 0.24f).coerceAtLeast(1.0f)
-                // V2.9：更大更亮的未点亮灯珠 + 极淡栅格线，强化「一格格灯珠」的面板质感
-                var y = dotR
+                // V3.7：对标参考 HTML 的暗底点阵面板——10px 未亮灯珠 + 边缘暗角 + 细扫描线
+                drawRect(Color(0xFF04060B), size = size)
+                val step = 10f * density
+                val dotR = 1.1f * density
+                var y = step * 0.5f
                 while (y < h) {
-                    drawLine(Color(0xFF2C0A06).copy(alpha = 0.28f), Offset(0f, y), Offset(w, y), strokeWidth = 0.6f)
-                    var x = dotR
+                    var x = step * 0.5f
                     while (x < w) {
-                        drawCircle(Color(0xFF6E2416).copy(alpha = 0.58f), radius = dotR, center = Offset(x, y))
+                        drawCircle(Color.White.copy(alpha = 0.085f), radius = dotR, center = Offset(x, y))
                         x += step
                     }
                     y += step
                 }
-                var gx = dotR
-                while (gx < w) {
-                    drawLine(Color(0xFF2C0A06).copy(alpha = 0.28f), Offset(gx, 0f), Offset(gx, h), strokeWidth = 0.6f)
-                    gx += step
-                }
-                val scanY = (slow * 1.25f - 0.12f) * h
                 drawRect(
-                    brush = Brush.verticalGradient(
-                        listOf(Color.Transparent, Color(0x26FF6A3D), Color.Transparent)
-                    ),
-                    topLeft = Offset(0f, scanY - h * 0.06f), size = Size(w, h * 0.12f)
+                    brush = Brush.radialGradient(
+                        listOf(Color.Transparent, Color(0xC0000000)),
+                        center = Offset(w * 0.5f, h * 0.5f), radius = maxOf(w, h) * 0.72f
+                    ), size = size
                 )
+                var sy = 0f
+                while (sy < h) {
+                    drawRect(Color.Black.copy(alpha = 0.22f), topLeft = Offset(0f, sy), size = Size(w, 1f))
+                    sy += 3f
+                }
             }
             "TIME_BG", "TIME_BG_BREATH" -> {
                 // V2.1 需求2/4 重做：
@@ -1860,7 +1855,9 @@ private fun TickerText(
     contrastColor: Color? = null,
     plateColor: Color? = null,
     /** V2.3 需求7：true=静态显示全部文字（自动换行），false=滚动单行 */
-    static: Boolean = false
+    static: Boolean = false,
+    /** V3.7：LED 引擎直接按字体文件路径加载 Typeface */
+    fontPath: String = ""
 ) {
     val glow = when (effect) {
         "NEON", "MATRIX" -> color.copy(alpha = 0.9f)
@@ -1999,13 +1996,12 @@ private fun TickerText(
             },
             static = static
         )
-        // V3.0 需求4：不再用「矢量文字 + 暗色圆点遮盖」（笔画被切碎、辨识度差），
-        // 改为把文字先栅格化成低分辨率点阵，再用高亮方块逐像素点亮，与背景灯珠对齐。
+        // V3.7 需求2：高分辨率离屏光栅化 + 圆形发光灯珠，任意字体/字号保持清晰
         "LED_DISPLAY" -> LedPixelText(
             text = text,
             fontSize = fontSize,
             color = if (brush != null) color else baseStyle.color,
-            fontFamily = fontFamily,
+            fontPath = fontPath,
             modifier = modifier,
             static = static
         )
@@ -2019,21 +2015,17 @@ private fun TickerText(
 }
 
 /**
- * V3.1 需求2：LED 点阵屏「高分辨率像素块文字」。
- * V3.0 模糊根因：把文字直接画到「1 位图像素 = 1 个灯珠」的位图，
- * 默认 40sp 时单个汉字只有约 9 行像素，再加抗锯齿灰边与半透明发光，肉眼即糊成一片。
- * V3.1 分三步重做：
- *   1) 3× 超采样光栅化：每个灯珠对应 3×3 个位图像素，单字至少 18 行点阵；
- *   2) 面积平均 + 硬阈值二值化：覆盖率 >= 阈值整格点亮，否则全灭，彻底去掉灰边；
- *   3) 在 Compose Canvas 上以实心圆角方块逐格点亮 + 极淡外溢光晕，笔画边界干脆。
- * 教学注释：这是「超采样抗锯齿（SSAA）+ 点阵量化」，兼顾点阵颗粒感与汉字辨识度。
+ * V3.7 需求2：LED 点阵文字对标参考 HTML（任意字体 / 任意字号均清晰）。
+ * 关键改动：使用固定 120px 离屏光栅化 + STEP=3 低阈值采样（见 LedDotMatrix.kt）。
+ * 字体路径直传 SystemFonts.typefaceOf，解决旧版只识别 Serif/Monospace/Default 三类、
+ * 用户所选宋体/楷体/仿宋/隶书实际未生效的问题；字号只缩放灯珠间距，不降低点阵分辨率。
  */
 @Composable
 private fun LedPixelText(
     text: String,
     fontSize: Int,
     color: Color,
-    fontFamily: FontFamily,
+    fontPath: String,
     modifier: Modifier,
     static: Boolean
 ) {
@@ -2041,7 +2033,7 @@ private fun LedPixelText(
         if (static) text.split('\n') else listOf(text.replace('\n', ' '))
     }
     if (lines.size == 1) {
-        LedPixelLine(lines.first(), fontSize, color, fontFamily, modifier)
+        LedPixelLine(lines.first(), fontSize, color, fontPath, modifier, static, 1)
     } else {
         Column(
             modifier,
@@ -2049,106 +2041,40 @@ private fun LedPixelText(
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             lines.forEach { line ->
-                LedPixelLine(line, fontSize, color, fontFamily, Modifier)
+                LedPixelLine(line, fontSize, color, fontPath, Modifier, static, lines.size)
             }
         }
     }
 }
 
-/** 单个 LED 像素矩阵的数据结构（cols × rows，cells 为二值化的 0/1 点亮状态） */
-private data class LedGlyphMatrix(val cols: Int, val rows: Int, val cells: FloatArray)
-
-/** 3× 超采样栅格化 + 面积平均硬阈值二值化：每个灯珠只有「亮 / 灭」两态 */
-private fun rasterizeLedLine(
-    line: String,
-    fontSizePx: Float,
-    cellPx: Float,
-    fontFamily: FontFamily
-): LedGlyphMatrix {
-    val ss = FxTuning.LED_SUPERSAMPLE.toInt()
-    val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-        // 位图分辨率 = 输出点阵 × ss，所以字号也要乘 ss
-        textSize = fontSizePx / cellPx * ss
-        typeface = when (fontFamily) {
-            FontFamily.Monospace -> Typeface.create(Typeface.MONOSPACE, Typeface.NORMAL)
-            FontFamily.Serif -> Typeface.create(Typeface.SERIF, Typeface.NORMAL)
-            else -> Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
-        }
-        color = android.graphics.Color.WHITE
-    }
-    val fm = paint.fontMetrics
-    val outCols = (kotlin.math.ceil(paint.measureText(line) / ss) + 2)
-        .toInt().coerceIn(1, 512)
-    val outRows = (kotlin.math.ceil((fm.descent - fm.ascent) * 1.08f / ss) + 2)
-        .toInt().coerceIn(4, 192)
-    val cols = outCols * ss
-    val rows = outRows * ss
-    val bitmap = Bitmap.createBitmap(cols, rows, Bitmap.Config.ARGB_8888)
-    val canvas = AndroidCanvas(bitmap)
-    canvas.drawText(line, ss.toFloat(), ss.toFloat() - fm.ascent, paint)
-    val threshold = FxTuning.LED_PIXEL_MIN_ALPHA * 255f * ss * ss
-    val cells = FloatArray(outCols * outRows)
-    for (y in 0 until outRows) {
-        for (x in 0 until outCols) {
-            var sum = 0f
-            for (dy in 0 until ss) {
-                for (dx in 0 until ss) {
-                    sum += ((bitmap.getPixel(x * ss + dx, y * ss + dy) ushr 24) and 0xFF)
-                }
-            }
-            cells[y * outCols + x] = if (sum >= threshold) 1f else 0f
-        }
-    }
-    bitmap.recycle()
-    return LedGlyphMatrix(outCols, outRows, cells)
-}
-
-/** 按像素块绘制一行点阵文字；尺寸显式给出，保证滚动行宽度测量准确 */
+/** 按用户所选系统字体栅格化并绘制一行圆形灯珠点阵 */
 @Composable
 private fun LedPixelLine(
     line: String,
     fontSize: Int,
     color: Color,
-    fontFamily: FontFamily,
-    modifier: Modifier
+    fontPath: String,
+    modifier: Modifier,
+    static: Boolean,
+    lineCount: Int
 ) {
-    val density = LocalDensity.current
-    val densityValue = density.density
-    val stepPx = FxTuning.LED_DOT_STEP_DP * densityValue
-    val fontSizePx = fontSize * densityValue
-    // V3.1：默认 40sp 时 cell ≈ 2.2dp，单字至少 18 行灯珠，汉字笔画与内部留白都能分清；
-    // 背景 9dp 灯珠栅格保持原样，文字点阵更细密但仍是清晰的方块像素。
-    val cellPx = minOf(stepPx / 3f, fontSizePx / FxTuning.LED_GLYPH_MIN_ROWS)
-        .coerceAtLeast(2f)
-    val matrix = remember(line, fontSize, densityValue, fontFamily) {
-        rasterizeLedLine(line, fontSizePx, cellPx, fontFamily)
-    }
-    val cellDp = (cellPx / densityValue).dp
-    val w = cellDp * matrix.cols
-    val h = cellDp * matrix.rows
+    val densityValue = LocalDensity.current.density
+    val screen = LocalConfiguration.current
+    val matrix = remember(line, fontPath) { rasterizeLedText(line, SystemFonts.typefaceOf(fontPath)) }
+    val viewportW = screen.screenWidthDp * densityValue
+    val viewportH = screen.screenHeightDp * densityValue
+    val pitch = ledPitchOf(
+        matrix = matrix,
+        scale = ledScaleOf(fontSize, lineCount),
+        charCount = line.length,
+        viewportW = viewportW,
+        viewportH = viewportH,
+        static = static
+    )
+    val w = (pitch * matrix.cols / densityValue).dp
+    val h = (pitch * matrix.rows / densityValue).dp
     Canvas(modifier.size(w, h)) {
-        val block = cellPx * FxTuning.LED_PIXEL_BLOCK_RATIO
-        val pad = (cellPx - block) / 2f
-        val radius = CornerRadius(block * 0.16f)
-        for (y in 0 until matrix.rows) {
-            for (x in 0 until matrix.cols) {
-                if (matrix.cells[y * matrix.cols + x] <= 0f) continue
-                val left = x * cellPx
-                val top = y * cellPx
-                // 极淡外溢光晕 + 实心高亮方块，边界干脆不发虚
-                drawRect(
-                    color = color.copy(alpha = 0.10f),
-                    topLeft = Offset(left, top),
-                    size = Size(cellPx, cellPx)
-                )
-                drawRoundRect(
-                    color = color.copy(alpha = 0.96f),
-                    topLeft = Offset(left + pad, top + pad),
-                    size = Size(block, block),
-                    cornerRadius = radius
-                )
-            }
-        }
+        drawLedMatrix(matrix, pitch, color, 0f, 0f, size.width)
     }
 }
 
